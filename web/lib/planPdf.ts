@@ -1,5 +1,6 @@
 import type { PDFDict, PDFFont, PDFPage, PDFDocument, RGB } from "pdf-lib";
 import {
+  MAX_JSON_LENGTH,
   decodePlanFromUrl,
   encodePlanToUrl,
   exportPlanJson,
@@ -25,6 +26,8 @@ const INFO_KEY = "UNF4YearPlan";
 const MAX_PDF_BYTES = 5 * 1024 * 1024;
 const MAX_ATTACHMENT_BYTES = 32 * 1024;
 const MAX_NAME_TREE_DEPTH = 8;
+const MAX_NAME_TREE_NODES = 256;
+const MAX_FILE_SPECS = 64;
 
 const PAGE_WIDTH = 612;
 const PAGE_HEIGHT = 792;
@@ -32,6 +35,7 @@ const MARGIN = 54;
 const CONTENT_WIDTH = PAGE_WIDTH - 2 * MARGIN;
 const BODY_SIZE = 10;
 const ROW_HEIGHT = 14;
+const HEADING_HEIGHT = 18;
 const CODE_COLUMN = 70;
 const CREDITS_COLUMN = 50;
 const FOOTER_Y = 30;
@@ -88,6 +92,16 @@ class PageWriter {
       size,
       font,
       color: options.muted ? this.gray : undefined,
+    });
+  }
+
+  /** Draws a section heading, keeping it on the same page as the row after it. */
+  heading(text: string): void {
+    this.ensureSpace(HEADING_HEIGHT + ROW_HEIGHT);
+    this.line(text, {
+      font: this.fonts.bold,
+      size: 12,
+      height: HEADING_HEIGHT,
     });
   }
 
@@ -248,12 +262,7 @@ function writeSemesters(
   data: PdfData,
 ): void {
   for (const { id, courses } of plan.semesters) {
-    writer.ensureSpace(ROW_HEIGHT * 3);
-    writer.line(`${termLabel(id)} · ${creditsOf(data.courses, courses)} cr`, {
-      font: fonts.bold,
-      size: 12,
-      height: 18,
-    });
+    writer.heading(`${termLabel(id)} · ${creditsOf(data.courses, courses)} cr`);
     if (courses.length === 0)
       writer.line("No courses planned.", { muted: true });
     for (const code of courses) writeCourseRow(writer, fonts, code, data);
@@ -263,7 +272,7 @@ function writeSemesters(
 
 function writeCompleted(writer: PageWriter, fonts: Fonts, plan: Plan): void {
   if (plan.completed.length === 0) return;
-  writer.line("Completed courses", { font: fonts.bold, size: 12, height: 18 });
+  writer.heading("Completed courses");
   for (const { code, grade, term } of plan.completed) {
     writer.line(code, { font: fonts.bold });
     writer.page.drawText(safeText(`Grade: ${grade ?? "-"}`, fonts.regular), {
@@ -299,7 +308,7 @@ function writeTotals(
     data.courses,
     plan.completed.map((c) => c.code),
   );
-  writer.line("Totals", { font: fonts.bold, size: 12, height: 18 });
+  writer.heading("Totals");
   writer.line(`Planned credits: ${planned}`);
   writer.line(`Completed credits: ${completed}`);
   writer.line(`Overall credits: ${planned + completed}`);
@@ -314,9 +323,16 @@ function writeWarnings(
 ): void {
   const lines = warningLines(plan, data);
   if (lines.length === 0) return;
-  writer.line("Warnings", { font: fonts.bold, size: 12, height: 18 });
+  writer.heading("Warnings");
   for (const text of lines) {
-    writer.line(truncateToWidth(text, fonts.regular, BODY_SIZE, CONTENT_WIDTH));
+    for (const row of wrapByWidth(
+      text,
+      fonts.regular,
+      BODY_SIZE,
+      CONTENT_WIDTH,
+    )) {
+      writer.line(row);
+    }
   }
   writer.skip(8);
 }
@@ -326,11 +342,7 @@ function writeShareUrl(
   fonts: Fonts,
   shareUrl: string,
 ): void {
-  writer.line("Re-import this PDF or open the link", {
-    font: fonts.bold,
-    size: 12,
-    height: 18,
-  });
+  writer.heading("Re-import this PDF or open the link");
   for (const text of wrapByWidth(shareUrl, fonts.mono, 8, CONTENT_WIDTH)) {
     writer.line(text, { font: fonts.mono, size: 8, height: 11 });
   }
@@ -353,11 +365,16 @@ function writeFooters(doc: PDFDocument, font: PDFFont): void {
 
 /** Stores the share fragment in a custom Info key, the fallback when the attachment is lost. */
 function setInfoPlan(lib: PdfLib, doc: PDFDocument, fragment: string): void {
-  const info = doc.context.lookup(doc.context.trailerInfo.Info, lib.PDFDict);
+  const { context } = doc;
+  let info = context.lookupMaybe(context.trailerInfo.Info, lib.PDFDict);
+  if (!info) {
+    info = context.obj({});
+    context.trailerInfo.Info = context.register(info);
+  }
   info.set(lib.PDFName.of(INFO_KEY), lib.PDFString.of(fragment));
 }
 
-/** Renders the plan as a readable PDF that embeds the plan for re-import. */
+/** Renders the plan as a readable PDF that embeds the plan for re-import; rejects if pdf-lib cannot load. */
 export async function exportPlanPdf(
   plan: Plan,
   data: PdfData,
@@ -399,35 +416,85 @@ export async function exportPlanPdf(
   return new Blob([bytes as BlobPart], { type: "application/pdf" });
 }
 
-function fileSpecName(lib: PdfLib, spec: PDFDict): string | undefined {
-  const name = spec.context.lookupMaybe(
-    spec.get(lib.PDFName.of("UF")) ?? spec.get(lib.PDFName.of("F")),
-    lib.PDFString,
-    lib.PDFHexString,
-  );
-  return name?.decodeText();
+/** Looks up a value of one type, treating a missing or wrongly typed entry as absent. */
+function lookupOrUndefined<T>(read: () => T | undefined): T | undefined {
+  try {
+    return read();
+  } catch {
+    return undefined;
+  }
 }
 
-/** Collects file specs of a name tree, following Kids up to a fixed depth. */
-function collectFileSpecs(
-  lib: PdfLib,
-  node: PDFDict,
-  depth: number,
-): PDFDict[] {
-  const { context } = node;
-  const names = node.lookupMaybe(lib.PDFName.of("Names"), lib.PDFArray);
+function fileSpecName(lib: PdfLib, spec: PDFDict): string | undefined {
+  return lookupOrUndefined(() =>
+    spec.context
+      .lookupMaybe(
+        spec.get(lib.PDFName.of("UF")) ?? spec.get(lib.PDFName.of("F")),
+        lib.PDFString,
+        lib.PDFHexString,
+      )
+      ?.decodeText(),
+  );
+}
+
+/** File specs listed in the `Names` array of a name tree node; bad entries are skipped. */
+function leafFileSpecs(lib: PdfLib, node: PDFDict): PDFDict[] {
+  const names = lookupOrUndefined(() =>
+    node.lookupMaybe(lib.PDFName.of("Names"), lib.PDFArray),
+  );
   const specs: PDFDict[] = [];
   for (let i = 1; names && i < names.size(); i += 2) {
-    const spec = context.lookupMaybe(names.get(i), lib.PDFDict);
+    const spec = lookupOrUndefined(() =>
+      node.context.lookupMaybe(names.get(i), lib.PDFDict),
+    );
     if (spec) specs.push(spec);
   }
-  const kids = node.lookupMaybe(lib.PDFName.of("Kids"), lib.PDFArray);
-  if (!kids || depth >= MAX_NAME_TREE_DEPTH) return specs;
-  for (let i = 0; i < kids.size(); i += 1) {
-    const kid = context.lookupMaybe(kids.get(i), lib.PDFDict);
-    if (kid) specs.push(...collectFileSpecs(lib, kid, depth + 1));
-  }
   return specs;
+}
+
+/** Child nodes of a name tree node; bad entries are skipped. */
+function childNodes(lib: PdfLib, node: PDFDict): PDFDict[] {
+  const kids = lookupOrUndefined(() =>
+    node.lookupMaybe(lib.PDFName.of("Kids"), lib.PDFArray),
+  );
+  const children: PDFDict[] = [];
+  for (
+    let i = 0;
+    kids && i < Math.min(kids.size(), MAX_NAME_TREE_NODES);
+    i += 1
+  ) {
+    const kid = lookupOrUndefined(() =>
+      node.context.lookupMaybe(kids.get(i), lib.PDFDict),
+    );
+    if (kid) children.push(kid);
+  }
+  return children;
+}
+
+/**
+ * Collects file specs of a name tree. Each node is visited once, and node count,
+ * depth and spec count are all capped, so cyclic or fan-out trees stay cheap.
+ */
+function collectFileSpecs(lib: PdfLib, root: PDFDict): PDFDict[] {
+  const specs: PDFDict[] = [];
+  const visited = new Set<PDFDict>();
+  const pending = [{ node: root, depth: 0 }];
+  for (let next = pending.pop(); next; next = pending.pop()) {
+    if (visited.has(next.node)) continue;
+    if (visited.size >= MAX_NAME_TREE_NODES || specs.length >= MAX_FILE_SPECS)
+      break;
+    visited.add(next.node);
+    specs.push(...leafFileSpecs(lib, next.node));
+    if (next.depth < MAX_NAME_TREE_DEPTH) {
+      pending.push(
+        ...childNodes(lib, next.node).map((node) => ({
+          node,
+          depth: next.depth + 1,
+        })),
+      );
+    }
+  }
+  return specs.slice(0, MAX_FILE_SPECS);
 }
 
 function readAttachedPlan(
@@ -437,17 +504,21 @@ function readAttachedPlan(
   const names = doc.catalog.lookupMaybe(lib.PDFName.of("Names"), lib.PDFDict);
   const tree = names?.lookupMaybe(lib.PDFName.of("EmbeddedFiles"), lib.PDFDict);
   if (!tree) return null;
-  const spec = collectFileSpecs(lib, tree, 0).find(
+  const spec = collectFileSpecs(lib, tree).find(
     (s) => fileSpecName(lib, s) === ATTACHMENT_NAME,
   );
-  const embedded = spec?.lookupMaybe(lib.PDFName.of("EF"), lib.PDFDict);
+  const embedded = lookupOrUndefined(() =>
+    spec?.lookupMaybe(lib.PDFName.of("EF"), lib.PDFDict),
+  );
   const stream = embedded?.context.lookup(embedded.get(lib.PDFName.of("F")));
   if (!(stream instanceof lib.PDFRawStream)) return null;
   if (stream.getContentsSize() > MAX_ATTACHMENT_BYTES)
     return importFailure("tooLarge");
-  return importPlanJson(
-    new TextDecoder().decode(lib.decodePDFRawStream(stream).decode()),
-  );
+  // Accepted risk: decoding inflates the stream fully before this size check, as does
+  // PDFDocument.load for object streams; pdf-lib offers no cheap way to cap either.
+  const bytes = lib.decodePDFRawStream(stream).decode();
+  if (bytes.length > MAX_JSON_LENGTH) return importFailure("tooLarge");
+  return importPlanJson(new TextDecoder().decode(bytes));
 }
 
 function readInfoPlan(lib: PdfLib, doc: PDFDocument): PlanImportResult | null {
@@ -485,8 +556,13 @@ export async function importPlanFromPdf(
 ): Promise<PlanImportResult> {
   const size = file instanceof Blob ? file.size : file.byteLength;
   if (size > MAX_PDF_BYTES) return importFailure("tooLarge");
-  const lib = await import("pdf-lib");
+  let lib: PdfLib;
   let doc: PDFDocument;
+  try {
+    lib = await import("pdf-lib");
+  } catch {
+    return importFailure("pdfUnavailable");
+  }
   try {
     doc = await lib.PDFDocument.load(await toBytes(file), {
       ignoreEncryption: true,

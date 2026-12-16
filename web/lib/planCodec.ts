@@ -5,9 +5,9 @@ import type { CompletedCourse, Plan, Semester } from "./types";
 export const PLAN_FORMAT = "unf4year-plan";
 export const PLAN_FORMAT_VERSION = PLAN_STORAGE_VERSION;
 /** Longest accepted `#plan=` value, in characters. */
-export const MAX_HASH_LENGTH = 8_000;
-/** Longest accepted plan JSON, in characters. */
-export const MAX_JSON_BYTES = 256 * 1024;
+export const MAX_HASH_LENGTH = 20_000;
+/** Longest accepted plan JSON, in characters (the same number of bytes for ASCII). */
+export const MAX_JSON_LENGTH = 256 * 1024;
 
 const MAX_SEMESTERS = 40;
 const MAX_COURSES_PER_SEMESTER = 15;
@@ -24,7 +24,8 @@ export type PlanImportErrorReason =
   | "notAPlan"
   | "newerVersion"
   | "unsupportedVersion"
-  | "noEmbeddedPlan";
+  | "noEmbeddedPlan"
+  | "pdfUnavailable";
 
 export interface PlanImportError {
   reason: PlanImportErrorReason;
@@ -54,6 +55,8 @@ const ERROR_MESSAGES: Record<PlanImportErrorReason, string> = {
     "This plan was made with an old or unknown version and cannot be imported.",
   noEmbeddedPlan:
     "This PDF has no saved plan (it was probably re-saved or printed). Open the share link printed on it instead.",
+  pdfUnavailable:
+    "The PDF tools could not be loaded. Check your connection and try again.",
 };
 
 /** Builds a failed import result for `reason` with its user-facing message. */
@@ -135,7 +138,7 @@ function parseCompressed(
   try {
     const text = LZString.decompressFromEncodedURIComponent(payload);
     if (!text) return undefined;
-    if (text.length > MAX_JSON_BYTES) return { tooLarge: true };
+    if (text.length > MAX_JSON_LENGTH) return { tooLarge: true };
     return { json: JSON.parse(text) as unknown };
   } catch {
     return undefined;
@@ -166,6 +169,15 @@ function planHashValue(hash: string): string | null {
   return entry === undefined ? null : entry.slice(prefix.length);
 }
 
+/** Undoes percent-encoding added by messengers ("$" -> "%24"); the input when it is not valid. */
+function percentDecoded(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
 /** Decodes a location hash; null when it carries no plan (a normal page load). */
 export function decodePlanFromUrl(hash: string): PlanImportResult | null {
   const value = planHashValue(hash);
@@ -177,7 +189,7 @@ export function decodePlanFromUrl(hash: string): PlanImportResult | null {
   const version = /^\d+$/.test(rawVersion) ? Number(rawVersion) : null;
   const failure = versionFailure(version);
   if (failure) return failure;
-  const parsed = parseCompressed(value.slice(separator + 1));
+  const parsed = parseCompressed(percentDecoded(value.slice(separator + 1)));
   if (!parsed) return importFailure("corrupt");
   return "tooLarge" in parsed
     ? importFailure("tooLarge")
@@ -201,7 +213,7 @@ export function exportPlanJson(
 
 /** Parses and validates a JSON envelope; never throws. */
 export function importPlanJson(text: string): PlanImportResult {
-  if (text.length > MAX_JSON_BYTES) return importFailure("tooLarge");
+  if (text.length > MAX_JSON_LENGTH) return importFailure("tooLarge");
   let json: unknown;
   try {
     json = JSON.parse(text);

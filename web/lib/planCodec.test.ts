@@ -2,7 +2,7 @@ import LZString from "lz-string";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   MAX_HASH_LENGTH,
-  MAX_JSON_BYTES,
+  MAX_JSON_LENGTH,
   PLAN_FORMAT,
   buildShareUrl,
   decodePlanFromUrl,
@@ -13,6 +13,7 @@ import {
   sanitizePlan,
 } from "./planCodec";
 import type { PlanImportResult } from "./planCodec";
+import { maxLimitsPlan, seededRandom } from "./planTestFixtures";
 import type { Plan } from "./types";
 
 const fullPlan: Plan = {
@@ -90,14 +91,23 @@ describe("URL round trip", () => {
 });
 
 describe("URL errors", () => {
-  it.each([
-    ["garbage payload", "#plan=1.!!!not-lz!!!"],
-    ["non-JSON text", hashOf("hello world")],
-    ["missing separator", "#plan=abc"],
-  ])("rejects %s", (_name, hash) => {
-    expect(["corrupt", "unsupportedVersion"]).toContain(
-      reasonOf(decodePlanFromUrl(hash)),
-    );
+  it("rejects a garbage payload as corrupt", () => {
+    expect(reasonOf(decodePlanFromUrl("#plan=1.!!!not-lz!!!"))).toBe("corrupt");
+  });
+
+  it("rejects a hash without a version separator as unsupportedVersion", () => {
+    expect(reasonOf(decodePlanFromUrl("#plan=abc"))).toBe("unsupportedVersion");
+  });
+
+  it("decodes a percent-encoded link", () => {
+    const hash = encodePlanToUrl(fullPlan)
+      .replace(/\$/g, "%24")
+      .replace(/\+/g, "%2B");
+    expect(decodePlanFromUrl(hash)).toEqual({ ok: true, plan: fullPlan });
+  });
+
+  it("does not throw on a malformed percent sequence", () => {
+    expect(reasonOf(decodePlanFromUrl("#plan=1.%E0%A4%A"))).toBe("corrupt");
   });
 
   it("treats non-JSON text as corrupt", () => {
@@ -126,7 +136,7 @@ describe("URL errors", () => {
 
   it("rejects oversize decompressed JSON", () => {
     expect(
-      reasonOf(decodePlanFromUrl(hashOf(`"${"a".repeat(MAX_JSON_BYTES)}"`))),
+      reasonOf(decodePlanFromUrl(hashOf(`"${"a".repeat(MAX_JSON_LENGTH)}"`))),
     ).toBe("tooLarge");
   });
 });
@@ -226,7 +236,7 @@ describe("JSON", () => {
     expect(
       reasonOf(importPlanJson(envelope({ plan: { programIds: [] } }))),
     ).toBe("notAPlan");
-    expect(reasonOf(importPlanJson("x".repeat(MAX_JSON_BYTES + 1)))).toBe(
+    expect(reasonOf(importPlanJson("x".repeat(MAX_JSON_LENGTH + 1)))).toBe(
       "tooLarge",
     );
   });
@@ -249,18 +259,28 @@ describe("JSON", () => {
 
 describe("fuzz", () => {
   it("never throws on random strings", () => {
-    const alphabet = '#plan=1.2&abcXYZ+-$ \n{}[]"\\\u0000é';
-    let seed = 42;
-    const next = (): number => (seed = (seed * 1103515245 + 12345) % 2 ** 31);
+    const alphabet = '#plan=1.2&abcXYZ+-$ \n{}[]"\\\u0000é%';
+    const random = seededRandom(42);
+    const prefixes = ["", "plan=", "#plan=", "#plan=1."];
     for (let i = 0; i < 300; i += 1) {
-      const text = Array.from(
-        { length: next() % 60 },
-        () => alphabet[next() % alphabet.length],
+      const body = Array.from(
+        { length: random() % 60 },
+        () => alphabet[random() % alphabet.length],
       ).join("");
+      const text = prefixes[i % prefixes.length] + body;
       expect(() => decodePlanFromUrl(text)).not.toThrow();
-      expect(() => decodePlanFromUrl(`#plan=1.${text}`)).not.toThrow();
       expect(() => importPlanJson(text)).not.toThrow();
     }
+  });
+});
+
+describe("maximum-size plan", () => {
+  it("round trips through URL and JSON within the limits", () => {
+    const plan = maxLimitsPlan();
+    const url = encodePlanToUrl(plan);
+    expect(url.length).toBeLessThanOrEqual(MAX_HASH_LENGTH);
+    expect(decodePlanFromUrl(url)).toEqual({ ok: true, plan });
+    expect(importPlanJson(exportPlanJson(plan))).toEqual({ ok: true, plan });
   });
 });
 

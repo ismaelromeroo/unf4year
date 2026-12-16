@@ -1,10 +1,16 @@
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { PDFDocument, PDFName } from "pdf-lib";
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFString } from "pdf-lib";
 import { beforeAll, describe, expect, it } from "vitest";
 import { loadDataset } from "./data";
 import type { JsonReader } from "./data";
-import { importFailure } from "./planCodec";
+import {
+  MAX_JSON_LENGTH,
+  PLAN_FORMAT,
+  exportPlanJson,
+  importFailure,
+} from "./planCodec";
+import { maxLimitsPlan } from "./planTestFixtures";
 import { exportPlanPdf, importPlanFromPdf } from "./planPdf";
 import type { PdfData } from "./planPdf";
 import type { Plan } from "./types";
@@ -61,6 +67,29 @@ async function stripped(
     info.delete(PDFName.of("UNF4YearPlan"));
   }
   return doc.save();
+}
+
+const bareDoc = (): Promise<PDFDocument> =>
+  PDFDocument.create({ updateMetadata: false });
+
+const attachJson = (doc: PDFDocument, json: string): Promise<void> =>
+  doc.attach(new TextEncoder().encode(json), "unf4year-plan.json", {
+    mimeType: "application/json",
+  });
+
+function setInfo(doc: PDFDocument, fragment: string): void {
+  doc.setTitle("t");
+  const info = doc.context.lookup(doc.context.trailerInfo.Info, PDFDict);
+  info.set(PDFName.of("UNF4YearPlan"), PDFString.of(fragment));
+}
+
+function setEmbeddedFilesRoot(
+  doc: PDFDocument,
+  root: ReturnType<PDFDocument["context"]["register"]>,
+): void {
+  const names = doc.context.obj({});
+  names.set(PDFName.of("EmbeddedFiles"), root);
+  doc.catalog.set(PDFName.of("Names"), names);
 }
 
 const pageCount = async (bytes: Uint8Array): Promise<number> =>
@@ -128,13 +157,112 @@ describe("PDF fallbacks and errors", () => {
     );
   });
 
-  it("reports corrupt for random and truncated bytes", async () => {
+  it("reports corrupt for random bytes", async () => {
     const random = new Uint8Array(2000).map((_, i) => (i * 7919) % 251);
     expect(await importPlanFromPdf(random)).toEqual(importFailure("corrupt"));
+  });
+
+  it("fails cleanly on a truncated PDF", async () => {
     const bytes = await render(plan(2));
-    expect(
-      await importPlanFromPdf(bytes.slice(0, Math.floor(bytes.length / 2))),
-    ).toEqual(importFailure("corrupt"));
+    const result = await importPlanFromPdf(
+      bytes.slice(0, Math.floor(bytes.length / 2)),
+    );
+    expect(result.ok).toBe(false);
+    expect(["corrupt", "noEmbeddedPlan"]).toContain(
+      !result.ok && result.error.reason,
+    );
+  });
+
+  it("round trips a maximum-size plan", async () => {
+    const p = maxLimitsPlan();
+    expect(await importPlanFromPdf(await render(p))).toEqual({
+      ok: true,
+      plan: p,
+    });
+    const infoOnly = await stripped(await render(p), true, false);
+    expect(await importPlanFromPdf(infoOnly)).toEqual({ ok: true, plan: p });
+  });
+
+  it("reports a newer-version attachment", async () => {
+    const doc = await bareDoc();
+    await attachJson(
+      doc,
+      JSON.stringify({
+        format: PLAN_FORMAT,
+        version: 2,
+        exportedAt: "x",
+        plan: plan(1),
+      }),
+    );
+    expect(await importPlanFromPdf(await doc.save())).toEqual(
+      importFailure("newerVersion"),
+    );
+  });
+
+  it("reports a corrupt Info key", async () => {
+    const doc = await bareDoc();
+    setInfo(doc, "#plan=1.!!!not-lz!!!");
+    expect(await importPlanFromPdf(await doc.save())).toEqual(
+      importFailure("corrupt"),
+    );
+  });
+
+  it("rejects an attachment that is small compressed but large decoded", async () => {
+    const doc = await bareDoc();
+    await attachJson(doc, " ".repeat(MAX_JSON_LENGTH + 10));
+    expect(await importPlanFromPdf(await doc.save())).toEqual(
+      importFailure("tooLarge"),
+    );
+  });
+
+  it("survives a Kids array that lists its own node many times", async () => {
+    const doc = await bareDoc();
+    const tree = doc.context.obj({});
+    const ref = doc.context.register(tree);
+    tree.set(
+      PDFName.of("Kids"),
+      doc.context.obj(Array.from({ length: 500 }, () => ref)),
+    );
+    setEmbeddedFilesRoot(doc, ref);
+    expect(await importPlanFromPdf(await doc.save())).toEqual(
+      importFailure("noEmbeddedPlan"),
+    );
+  });
+
+  it("survives a wide fan-out of nodes and bogus entries", async () => {
+    const doc = await bareDoc();
+    const kids = Array.from({ length: 2000 }, () => {
+      const child = doc.context.obj({});
+      child.set(
+        PDFName.of("Names"),
+        doc.context.obj(Array.from({ length: 200 }, () => PDFString.of("x"))),
+      );
+      return doc.context.register(child);
+    });
+    const root = doc.context.obj({});
+    root.set(PDFName.of("Kids"), doc.context.obj(kids));
+    setEmbeddedFilesRoot(doc, doc.context.register(root));
+    expect(await importPlanFromPdf(await doc.save())).toEqual(
+      importFailure("noEmbeddedPlan"),
+    );
+  });
+
+  it("skips a malformed name-tree entry and still finds the attachment", async () => {
+    const p = plan(1);
+    const doc = await bareDoc();
+    await attachJson(doc, exportPlanJson(p));
+    const saved = await PDFDocument.load(await doc.save(), {
+      updateMetadata: false,
+    });
+    const names = saved.catalog.lookup(PDFName.of("Names"), PDFDict);
+    const tree = names.lookup(PDFName.of("EmbeddedFiles"), PDFDict);
+    const array = tree.lookup(PDFName.of("Names"), PDFArray);
+    array.insert(0, PDFString.of("a-bogus-key"));
+    array.insert(1, PDFString.of("not a file spec"));
+    expect(await importPlanFromPdf(await saved.save())).toEqual({
+      ok: true,
+      plan: p,
+    });
   });
 
   it("rejects files over 5 MB", async () => {
