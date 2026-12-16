@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nextTermOfSeason, termSeason } from "./terms";
+import { nextTermOfSeason, termLabel, termSeason } from "./terms";
 
 describe("termSeason", () => {
   it("maps each suffix to its season", () => {
@@ -28,5 +28,17 @@ describe("nextTermOfSeason", () => {
   it("returns the same term when inclusive", () => {
     expect(nextTermOfSeason("202580", "fall", true)).toBe("202580");
     expect(nextTermOfSeason("202580", "spring", true)).toBe("202610");
+  });
+});
+
+describe("termLabel", () => {
+  it("labels each season with its year", () => {
+    expect(termLabel("202680")).toBe("Fall 2026");
+    expect(termLabel("202710")).toBe("Spring 2027");
+    expect(termLabel("202750")).toBe("Summer 2027");
+  });
+
+  it("returns the code for an unknown suffix", () => {
+    expect(termLabel("202620")).toBe("202620");
   });
 });

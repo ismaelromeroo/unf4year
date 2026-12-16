@@ -29,3 +29,15 @@ export function nextTermOfSeason(
   const fits = inclusive ? sameYear >= after : sameYear > after;
   return fits ? sameYear : `${year + 1}${SEASON_SUFFIX[season]}`;
 }
+
+const SEASON_NAME: Record<Season, string> = {
+  spring: "Spring",
+  summer: "Summer",
+  fall: "Fall",
+};
+
+/** Human label of a term code ("202680" -> "Fall 2026"); the code itself when unknown. */
+export function termLabel(term: TermCode): string {
+  const season = termSeason(term);
+  return season ? `${SEASON_NAME[season]} ${term.slice(0, 4)}` : term;
+}
