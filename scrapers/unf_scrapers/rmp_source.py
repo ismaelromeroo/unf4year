@@ -5,7 +5,8 @@ pace and an on-disk cache, so a re-run is free: delete ``scrapers/.cache`` to re
 
 Matching is conservative: a Banner ``"Last, First M."`` is attached to an RMP profile only when the
 last names agree and exactly one profile fits best. Anything doubtful is reported as ambiguous or
-unmatched instead of guessed; departments only break ties, they never create a match.
+unmatched instead of guessed. Departments never create a match on their own: they break ties,
+promote an initial-only first-name match, and are required for compound last-name matches.
 """
 
 import argparse
@@ -268,7 +269,7 @@ def candidate_tier(banner: BannerName, teacher: RmpTeacher) -> int:
 def department_overlap(left: str, right: str) -> bool:
     """Whether two department names are the same field.
 
-    Compares words outside ``DEPARTMENT_STOPWORDS``: two must be shared, or one if a name has
+    Equal names always overlap. Otherwise compares words outside ``DEPARTMENT_STOPWORDS``: two must be shared, or one if a name has
     only one (``Computing`` vs ``School of Computing``). Names that differ only by generic
     words (``Computer Science`` vs ``Political Science``) do not overlap.
     """
@@ -276,6 +277,8 @@ def department_overlap(left: str, right: str) -> bool:
     def words(text: str) -> set[str]:
         return set(re.findall(r"[a-z0-9]+", text.casefold())) - DEPARTMENT_STOPWORDS
 
+    if left.casefold() == right.casefold():
+        return True
     left_words, right_words = words(left), words(right)
     needed = min(2, len(left_words), len(right_words))
     return needed > 0 and len(left_words & right_words) >= needed
@@ -361,7 +364,9 @@ def match_professors(
         try:
             candidates = search_teachers(client, school_id, parsed[group[0]].last)
         except LOOKUP_ERRORS as error:
-            logger.warning("RMP lookup failed for %r: %s", parsed[group[0]].last, error)
+            logger.warning(
+                "RMP lookup failed for %r: %s (delete scrapers/.cache if this persists)", parsed[group[0]].last, error
+            )
             failed.update(group)
             continue
         for name in group:
@@ -420,7 +425,7 @@ def _print_summary(result: MatchResult, total: int) -> None:
 def main(argv: Sequence[str] | None = None) -> int:
     """Write ``professors.json`` for the instructors in ``offerings.json``.
 
-    Exit codes: 0 ok; 1 no instructors, school not found, or nothing matched; 3 some lookups failed
+    Exit codes: 0 ok; 2 an explicit --courses file is missing; 1 no instructors, school not found, or nothing matched; 3 some lookups failed
     (or all of them, when nothing matched). On exit 1, or 3 with nothing matched, no file is written,
     so a previous ``professors.json`` stays untouched.
 
@@ -434,6 +439,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--school-id", help="skip the school lookup")
     args = parser.parse_args(argv)
     offerings = _read_json(args.offerings)
+    if args.courses and not args.courses.exists():
+        print(f"--courses file not found: {args.courses}")
+        return 2
     courses_path = args.courses or DATA_DIR / "courses.json"
     courses = _read_json(courses_path) if courses_path.exists() else {}
     names = instructor_names(offerings)

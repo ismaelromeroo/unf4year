@@ -131,6 +131,7 @@ def test_first_name_tiers() -> None:
 
 def test_department_overlap_ignores_stopwords() -> None:
     assert department_overlap("Mathematics & Statistics", "Mathematics")
+    assert department_overlap("Education", "education")
     assert not department_overlap("College of Arts and Sciences", "School of Music")
 
 
@@ -327,3 +328,21 @@ def test_main_exits_1_on_empty_offerings(tmp_path: Path, monkeypatch: pytest.Mon
     patch_client(monkeypatch, RmpFake(strict=True))
     assert main(args) == 1
     assert not (tmp_path / "professors.json").exists()
+
+
+def test_main_exits_2_when_explicit_courses_file_is_missing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    args = write_inputs(tmp_path, ["Example, Ada L."])
+    (tmp_path / "courses.json").unlink()
+    patch_client(monkeypatch, RmpFake(strict=True))
+    assert main(args) == 2
+    assert not (tmp_path / "professors.json").exists()
+
+
+def test_main_picks_up_default_courses_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    args = write_inputs(tmp_path, ["Placeholder, Alan T."])
+    args = args[:2] + args[4:]  # drop --courses
+    monkeypatch.setattr(rmp_source, "DATA_DIR", tmp_path)
+    patch_client(monkeypatch, RmpFake())
+    (tmp_path / "courses.json").write_text(json.dumps({"MAC 1147": {"department": "Computing"}}), encoding="utf-8")
+    assert main(args) == 0
+    assert "Placeholder, Alan T." in json.loads((tmp_path / "professors.json").read_text(encoding="utf-8"))
