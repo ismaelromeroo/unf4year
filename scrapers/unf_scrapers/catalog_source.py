@@ -65,7 +65,7 @@ class Course:
 
 
 def parse_credits(text: str) -> tuple[int, int | None]:
-    """Parse ``"3"`` or ``"v. 1-3"`` into ``(minimum, maximum or None)``."""
+    """Parse ``"3"`` or ``"v. 1-3"`` into ``(minimum, maximum)``; maximum is None unless above minimum."""
     match = CREDITS_RE.match(text)
     if match is None:
         raise ValueError(f"Unrecognized credit hours: {text!r}")
@@ -73,7 +73,7 @@ def parse_credits(text: str) -> tuple[int, int | None]:
     maximum = int(match.group(2)) if match.group(2) else None
     if maximum is not None and maximum < minimum:
         raise ValueError(f"Credit range is reversed: {text!r}")
-    return minimum, maximum
+    return minimum, (maximum if maximum != minimum else None)
 
 
 def split_title(raw: str) -> tuple[str, tuple[str, ...]]:

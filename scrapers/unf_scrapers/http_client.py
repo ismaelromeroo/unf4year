@@ -75,6 +75,11 @@ class _DiskCache:
             return None
         return entry
 
+    def discard(self, key: str) -> None:
+        """Delete the entry for ``key`` if it exists."""
+        if self._directory is not None:
+            (self._directory / f"{key}.json").unlink(missing_ok=True)
+
     def store(self, key: str, entry: dict[str, Any]) -> None:
         """Atomically write ``entry`` for ``key`` (no-op when caching is disabled)."""
         if self._directory is None:
@@ -201,7 +206,10 @@ class HttpClient:
         key = _DiskCache.key(method, url, params, data)
         entry = self._cache.load(key) if use_cache else None
         if entry is not None:
-            return HttpResponse(url, entry["status"], entry["text"], from_cache=True)
+            cached = HttpResponse(url, entry["status"], entry["text"], from_cache=True)
+            if self._is_valid(cached, validate):
+                return cached
+            self._cache.discard(key)
         if before_miss is not None:
             before_miss()
         response = self._fetch_with_retries(http_session, method, url, params, data, headers)
@@ -211,6 +219,17 @@ class HttpClient:
         if use_cache:
             self._cache.store(key, {"status": result.status, "text": result.text})
         return result
+
+    @staticmethod
+    def _is_valid(response: HttpResponse, validate: ResponseValidator | None) -> bool:
+        """Return whether ``validate`` (if any) accepts a cached response."""
+        if validate is None:
+            return True
+        try:
+            validate(response)
+        except ValueError:
+            return False
+        return True
 
     def _fetch_with_retries(
         self,

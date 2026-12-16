@@ -12,6 +12,7 @@ from unf_scrapers.catalog_source import (
     Course,
     clean_description,
     fetch_courses,
+    fetch_raw_courses,
     main,
     map_course,
     parse_credits,
@@ -36,7 +37,7 @@ def serve(text: str) -> FakeSession:
 
 @pytest.mark.parametrize(
     ("text", "expected"),
-    [("3", (3, None)), ("0", (0, None)), ("v. 1-3", (1, 3)), ("v. 0-1", (0, 1)), (" 4 ", (4, None))],
+    [("3", (3, None)), ("0", (0, None)), ("v. 1-3", (1, 3)), ("v. 0-1", (0, 1)), (" 4 ", (4, None)), ("3-3", (3, None)), ("v. 2-2", (2, None))],
 )
 def test_parse_credits(text: str, expected: tuple[int, int | None]) -> None:
     assert parse_credits(text) == expected
@@ -139,6 +140,22 @@ def test_bad_payload_raises_and_is_not_cached(text: str, tmp_path: Path) -> None
         with pytest.raises(ValueError):
             fetch_courses(client)
     assert len(session.calls) == 2
+    assert list(tmp_path.glob("*.json")) == []
+
+
+def test_cached_bad_body_is_refetched(tmp_path: Path) -> None:
+    build_client(serve("[]"), tmp_path).get(CATALOG_COURSES_URL, params={"year": "2026-2027"})
+    session = serve(SLICE_TEXT)
+    records = fetch_raw_courses(build_client(session, tmp_path))
+    assert len(records) == 18
+    assert len(session.calls) == 1
+    assert fetch_raw_courses(build_client(FakeSession(strict=True), tmp_path)) == records
+
+
+def test_cached_bad_body_with_bad_refetch_leaves_no_entry(tmp_path: Path) -> None:
+    build_client(serve("[]"), tmp_path).get(CATALOG_COURSES_URL, params={"year": "2026-2027"})
+    with pytest.raises(ValueError):
+        fetch_raw_courses(build_client(serve("[]"), tmp_path))
     assert list(tmp_path.glob("*.json")) == []
 
 
