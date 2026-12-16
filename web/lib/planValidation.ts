@@ -7,6 +7,7 @@ import type {
   Season,
   TermCode,
 } from "./types";
+import { termSeason } from "./terms";
 
 /** The parts of a plan that validation reads. */
 export type ValidationPlan = Pick<Plan, "semesters" | "completed">;
@@ -45,17 +46,7 @@ const GRADE_SCALE = ["A", "A-", "B+", "B", "B-", "C+", "C", "C-", "D+", "D", "D-
 /** Grades that never satisfy a prerequisite, whatever the minimum. */
 const FAILING_GRADES = new Set(["F", "W", "WF", "I", "NG", "U"]);
 const LOWEST_PASSING_GRADE = "D-";
-const SEASON_BY_SUFFIX: Record<string, Season> = {
-  "10": "spring",
-  "50": "summer",
-  "80": "fall",
-};
 const SEASONS: Season[] = ["fall", "spring", "summer"];
-
-function seasonOf(term: TermCode): Season | null {
-  const match = /^\d{4}(10|50|80)$/.exec(term);
-  return match ? SEASON_BY_SUFFIX[match[1]] : null;
-}
 
 /**
  * True when a recorded grade satisfies the optional minimum grade.
@@ -134,7 +125,7 @@ function seasonWarnings(
   term: TermCode,
   offering: Offering | undefined,
 ): Warning[] {
-  const season = seasonOf(term);
+  const season = termSeason(term);
   if (season === null) return [];
   const offeredSeasons = SEASONS.filter((candidate) => (offering?.seasons[candidate] ?? 0) > 0);
   return offeredSeasons.includes(season) ? [] : [{ kind: "offSeason", season, offeredSeasons }];
