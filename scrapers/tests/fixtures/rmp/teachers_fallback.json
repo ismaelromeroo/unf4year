@@ -1,0 +1,33 @@
+[
+  {
+    "data": {
+      "newSearch": {
+        "teachers": {
+          "didFallback": true,
+          "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": null
+          },
+          "edges": [
+            {
+              "node": {
+                "id": "VGVhY2hlciQ1",
+                "legacyId": 9300001,
+                "firstName": "Ann",
+                "lastName": "Fallback",
+                "department": "Law",
+                "avgRating": 5.0,
+                "avgDifficulty": 1.0,
+                "numRatings": 3,
+                "wouldTakeAgainPercent": 100.0,
+                "school": {
+                  "id": "U2Nob29sLTk5OQ=="
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+]

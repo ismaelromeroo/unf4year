@@ -1,0 +1,33 @@
+[
+  {
+    "data": {
+      "newSearch": {
+        "teachers": {
+          "didFallback": false,
+          "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": null
+          },
+          "edges": [
+            {
+              "node": {
+                "id": "VGVhY2hlciD1",
+                "legacyId": 9100005,
+                "firstName": "Ben",
+                "lastName": "Stub",
+                "department": "Physics",
+                "avgRating": 0,
+                "avgDifficulty": 0,
+                "numRatings": 0,
+                "wouldTakeAgainPercent": -1,
+                "school": {
+                  "id": "U2Nob29sLTEwMDE="
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+]

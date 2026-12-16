@@ -1,0 +1,49 @@
+[
+  {
+    "data": {
+      "newSearch": {
+        "teachers": {
+          "didFallback": false,
+          "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": null
+          },
+          "edges": [
+            {
+              "node": {
+                "id": "VGVhY2hlciA1",
+                "legacyId": 9100001,
+                "firstName": "Ada",
+                "lastName": "Example",
+                "department": "Mathematics",
+                "avgRating": 4.46,
+                "avgDifficulty": 3.24,
+                "numRatings": 42,
+                "wouldTakeAgainPercent": 88.0,
+                "school": {
+                  "id": "U2Nob29sLTEwMDE="
+                }
+              }
+            },
+            {
+              "node": {
+                "id": "VGVhY2hlciA2",
+                "legacyId": 9100002,
+                "firstName": "Other",
+                "lastName": "Elsewhere",
+                "department": "Mathematics",
+                "avgRating": 4.0,
+                "avgDifficulty": 3.0,
+                "numRatings": 5,
+                "wouldTakeAgainPercent": 50.0,
+                "school": {
+                  "id": "U2Nob29sLTk5OQ=="
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+]

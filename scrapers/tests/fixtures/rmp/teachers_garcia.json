@@ -1,0 +1,33 @@
+[
+  {
+    "data": {
+      "newSearch": {
+        "teachers": {
+          "didFallback": false,
+          "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": null
+          },
+          "edges": [
+            {
+              "node": {
+                "id": "VGVhY2hlciG1",
+                "legacyId": 9100010,
+                "firstName": "Maria",
+                "lastName": "Garcia-Lopez",
+                "department": "Nursing",
+                "avgRating": 4.9,
+                "avgDifficulty": 2.0,
+                "numRatings": 11,
+                "wouldTakeAgainPercent": 95.0,
+                "school": {
+                  "id": "U2Nob29sLTEwMDE="
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+]

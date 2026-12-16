@@ -1,0 +1,31 @@
+[
+  {
+    "data": {
+      "newSearch": {
+        "teachers": {
+          "didFallback": false,
+          "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": null
+          },
+          "edges": [
+            {
+              "node": {
+                "id": "VGVhY2hlciA1",
+                "legacyId": 9100001,
+                "firstName": "Ada",
+                "lastName": "Nullschool",
+                "department": "Mathematics",
+                "avgRating": 4.46,
+                "avgDifficulty": 3.24,
+                "numRatings": 42,
+                "wouldTakeAgainPercent": 88.0,
+                "school": null
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+]

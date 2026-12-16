@@ -251,3 +251,26 @@ def test_poisoned_cache_entry_is_refetched_and_replaced(tmp_path: Path) -> None:
     assert response.from_cache is False
     assert len(good.calls) == 1
     assert json.loads((tmp_path / f"{key}.json").read_text(encoding="utf-8"))["text"] == '{"data": []}'
+
+
+def test_json_body_key_ignores_dict_order_and_differs_by_body() -> None:
+    first = _DiskCache.key("POST", URL, None, None, {"a": 1, "b": 2})
+    assert first == _DiskCache.key("POST", URL, None, None, {"b": 2, "a": 1})
+    assert first != _DiskCache.key("POST", URL, None, None, {"a": 1, "b": 3})
+    assert first != _DiskCache.key("POST", URL, None, None)
+
+
+def test_key_without_json_body_matches_the_original_formula() -> None:
+    import hashlib
+
+    expected = hashlib.sha256(json.dumps(["POST", URL, "a=1"]).encode("utf-8")).hexdigest()
+    assert _DiskCache.key("POST", URL, None, {"a": "1"}) == expected
+
+
+def test_post_sends_and_caches_json_body(tmp_path: Path, clock: FakeClock) -> None:
+    session = FakeSession({("POST", URL): ok('{"ok": true}')})
+    client = build_client(session, clock, tmp_path)
+    client.post(URL, json_body={"q": 1})
+    assert session.calls[0]["json"] == {"q": 1}
+    assert client.post(URL, json_body={"q": 1}).from_cache
+    assert not client.post(URL, json_body={"q": 2}).from_cache

@@ -92,7 +92,8 @@ Rules: `{type: "all", courses}` requires every course; `{type: "select", count, 
 ## professors.json
 
 Producer: RateMyProfessors scraper (GraphQL). Consumers: instructor ratings in the planner. Keyed by Banner display name `"Last, First M."`.
-Missing key: no RMP match (the name appears in `meta.parseReport.unmatchedProfessors`).
+Missing key: no confident RMP match; the name appears in `meta.parseReport.unmatchedProfessors` or `ambiguousProfessors`.
+RMP's `-1` for `wouldTakeAgainPercent` becomes `null`; `avgRating`, `avgDifficulty` and `wouldTakeAgainPercent` are `null` when `numRatings` is 0; values are rounded to 1 decimal.
 
 | Field | Type |
 | --- | --- |

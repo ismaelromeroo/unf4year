@@ -1,0 +1,80 @@
+[
+  {
+    "data": {
+      "newSearch": {
+        "teachers": {
+          "didFallback": false,
+          "pageInfo": {
+            "hasNextPage": true,
+            "endCursor": "page-1"
+          },
+          "edges": [
+            {
+              "node": {
+                "id": "VGVhY2hlciP0",
+                "legacyId": 9200000,
+                "firstName": "Lee",
+                "lastName": "Pages",
+                "department": "Art",
+                "avgRating": 3.0,
+                "avgDifficulty": 3.0,
+                "numRatings": 1,
+                "wouldTakeAgainPercent": 100.0,
+                "school": {
+                  "id": "U2Nob29sLTEwMDE="
+                }
+              }
+            },
+            {
+              "node": {
+                "id": "VGVhY2hlciP1",
+                "legacyId": 9200001,
+                "firstName": "Lee",
+                "lastName": "Pages",
+                "department": "Art",
+                "avgRating": 3.0,
+                "avgDifficulty": 3.0,
+                "numRatings": 1,
+                "wouldTakeAgainPercent": 100.0,
+                "school": {
+                  "id": "U2Nob29sLTEwMDE="
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "data": {
+      "newSearch": {
+        "teachers": {
+          "didFallback": false,
+          "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": null
+          },
+          "edges": [
+            {
+              "node": {
+                "id": "VGVhY2hlciP9",
+                "legacyId": 9200009,
+                "firstName": "Lee",
+                "lastName": "Pages",
+                "department": "Art",
+                "avgRating": 3.0,
+                "avgDifficulty": 3.0,
+                "numRatings": 1,
+                "wouldTakeAgainPercent": 100.0,
+                "school": {
+                  "id": "U2Nob29sLTEwMDE="
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+]

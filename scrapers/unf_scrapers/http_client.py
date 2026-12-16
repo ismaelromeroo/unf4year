@@ -54,12 +54,21 @@ class _DiskCache:
         self._directory = directory
 
     @staticmethod
-    def key(method: str, url: str, params: Mapping[str, str] | None, data: Mapping[str, str] | None) -> str:
+    def key(
+        method: str,
+        url: str,
+        params: Mapping[str, str] | None,
+        data: Mapping[str, str] | None,
+        json_body: Any | None = None,
+    ) -> str:
         """Hash the request identity; headers and cookies are deliberately excluded."""
         query = urlencode(sorted((params or {}).items()))
         full_url = f"{url}?{query}" if query else url
         body = urlencode(sorted((data or {}).items()))
-        return hashlib.sha256(json.dumps([method, full_url, body]).encode("utf-8")).hexdigest()
+        identity = [method, full_url, body]
+        if json_body is not None:
+            identity.append(json.dumps(json_body, sort_keys=True))
+        return hashlib.sha256(json.dumps(identity).encode("utf-8")).hexdigest()
 
     def load(self, key: str) -> dict[str, Any] | None:
         """Return the stored entry for ``key``, or None when absent or disabled."""
@@ -154,19 +163,22 @@ class HttpClient:
 
         ``validate`` may raise to reject a body; a rejected response is never cached.
         """
-        return self._send(self._shared_session(), "GET", url, params, None, headers, cache, None, validate)
+        return self._send(self._shared_session(), "GET", url, params, None, None, headers, cache, None, validate)
 
     def post(
         self,
         url: str,
         *,
         data: Mapping[str, str] | None = None,
+        json_body: Any | None = None,
         headers: Mapping[str, str] | None = None,
         cache: bool = True,
         validate: ResponseValidator | None = None,
     ) -> HttpResponse:
-        """POST form ``data`` to ``url`` using the client's shared cookie jar."""
-        return self._send(self._shared_session(), "POST", url, None, data, headers, cache, None, validate)
+        """POST form ``data`` or a JSON body to ``url`` using the client's shared cookie jar."""
+        return self._send(
+            self._shared_session(), "POST", url, None, data, json_body, headers, cache, None, validate
+        )
 
     def session(self, setup: SessionSetup | None = None) -> "ClientSession":
         """Open a session with its own cookie jar; ``setup`` runs before its first cache miss."""
@@ -197,13 +209,14 @@ class HttpClient:
         url: str,
         params: Mapping[str, str] | None,
         data: Mapping[str, str] | None,
+        json_body: Any | None,
         headers: Mapping[str, str] | None,
         use_cache: bool,
         before_miss: Callable[[], None] | None,
         validate: ResponseValidator | None,
     ) -> HttpResponse:
         """Serve from cache when possible, otherwise fetch with pacing and retries."""
-        key = _DiskCache.key(method, url, params, data)
+        key = _DiskCache.key(method, url, params, data, json_body)
         entry = self._cache.load(key) if use_cache else None
         if entry is not None:
             cached = HttpResponse(url, entry["status"], entry["text"], from_cache=True)
@@ -212,7 +225,7 @@ class HttpClient:
             self._cache.discard(key)
         if before_miss is not None:
             before_miss()
-        response = self._fetch_with_retries(http_session, method, url, params, data, headers)
+        response = self._fetch_with_retries(http_session, method, url, params, data, json_body, headers)
         result = HttpResponse(url, response.status_code, response.text, from_cache=False)
         if validate is not None:
             validate(result)
@@ -238,6 +251,7 @@ class HttpClient:
         url: str,
         params: Mapping[str, str] | None,
         data: Mapping[str, str] | None,
+        json_body: Any | None,
         headers: Mapping[str, str] | None,
     ) -> requests.Response:
         """Return a 2xx response, retrying transient failures with exponential backoff."""
@@ -246,7 +260,7 @@ class HttpClient:
             retry_after = 0.0
             try:
                 response = http_session.request(
-                    method, url, params=params, data=data, headers=headers, timeout=self._timeout
+                    method, url, params=params, data=data, json=json_body, headers=headers, timeout=self._timeout
                 )
             except (requests.ConnectionError, requests.Timeout) as error:
                 failure = FetchError(url, None, f"network error: {error}")
@@ -291,7 +305,7 @@ class ClientSession:
     ) -> HttpResponse:
         """GET ``url`` within this session's cookie jar."""
         return self._client._send(
-            self._http_session, "GET", url, params, None, headers, cache and not self._in_setup, self._run_setup, validate
+            self._http_session, "GET", url, params, None, None, headers, cache and not self._in_setup, self._run_setup, validate
         )
 
     def post(
@@ -305,7 +319,7 @@ class ClientSession:
     ) -> HttpResponse:
         """POST form ``data`` within this session's cookie jar."""
         return self._client._send(
-            self._http_session, "POST", url, None, data, headers, cache and not self._in_setup, self._run_setup, validate
+            self._http_session, "POST", url, None, data, None, headers, cache and not self._in_setup, self._run_setup, validate
         )
 
     def _run_setup(self) -> None:

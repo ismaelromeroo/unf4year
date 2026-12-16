@@ -1,0 +1,33 @@
+[
+  {
+    "data": {
+      "newSearch": {
+        "teachers": {
+          "didFallback": false,
+          "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": null
+          },
+          "edges": [
+            {
+              "node": {
+                "id": "VGVhY2hlciC1",
+                "legacyId": 9100004,
+                "firstName": "Albert",
+                "lastName": "Placeholder",
+                "department": "Computing",
+                "avgRating": 4.1,
+                "avgDifficulty": 2.8,
+                "numRatings": 9,
+                "wouldTakeAgainPercent": -1,
+                "school": {
+                  "id": "U2Nob29sLTEwMDE="
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+]
