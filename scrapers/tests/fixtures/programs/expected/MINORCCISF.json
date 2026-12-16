@@ -1,0 +1,25 @@
+{
+  "id": "MINORCCISF",
+  "name": "Computing, Minor",
+  "type": "minor",
+  "url": "https://www.unf.edu/catalog/programs/ug/ccec/MINORCCISF.html",
+  "notes": [
+    "Minor: Computing: SELECT 12 credit hours of the following Any upper (3000-4000) level computing course (prefix CAP, CAI, CDA, CEN, CIS, CNT, COP, or COT) not used to fulfill other minor requirements. A maximum of 6 credit hours of CIS3949 Experiential Studies may be taken."
+  ],
+  "sections": [
+    {
+      "name": "Minor: Computing",
+      "credits": 21,
+      "rules": [
+        {
+          "type": "all",
+          "courses": [
+            "COP 2220",
+            "COP 3503",
+            "COT 3100"
+          ]
+        }
+      ]
+    }
+  ]
+}
