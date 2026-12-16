@@ -60,6 +60,7 @@ function allLabel(codes: CourseCode[]): string {
 /** Plain-English label for a rule, e.g. "Pick 1 STA course from these 6". */
 export function ruleLabel(rule: RequirementRule): string {
   const codes = unique(rule.courses);
+  if (rule.type === "select" && rule.count <= 0) return allLabel([]);
   if (rule.type === "all" || rule.count >= codes.length) return allLabel(codes);
   return `Pick ${rule.count} ${courseNoun(codes, rule.count)} from these ${codes.length}`;
 }

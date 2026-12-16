@@ -162,7 +162,7 @@ describe("assignment", () => {
 
   it("lets a count-2 select share courses with a later select rule", () => {
     const program = madeUp(
-      select(2, "MAC 2311", "MAC 2312", "MAC 2313"),
+      select(2, "MAC 2313", "MAC 2311", "MAC 2312"),
       select(1, "MAC 2313"),
     );
     const [section] = progress(plan(["MAC 2313", "MAC 2312", "MAC 2311"]), program);
@@ -174,7 +174,10 @@ describe("assignment", () => {
   });
 
   it("derives creditsNeeded from the cheapest options of a select rule", () => {
-    const program = madeUp(select(2, "MAC 2311", "STA 4202", "MAS 3105"), select(1, "MAC 2312", "STA 4222"));
+    const program = madeUp(
+      select(2, "MAC 2311", "STA 4202", "MAS 3105"),
+      select(1, "MAC 2312", "STA 4222"),
+    );
     const [section] = progress(plan(), program);
     expect(section.creditsNeeded).toBe(3 + 4 + 3);
   });
@@ -189,6 +192,9 @@ describe("assignment", () => {
 
   it("labels a rule with no courses without saying 0", () => {
     expect(ruleLabel(all())).toBe("No courses required");
+    expect(ruleLabel(select(1))).toBe("No courses required");
+    expect(ruleLabel(select(0, "MAC 2311", "MAC 2312"))).toBe("No courses required");
+    expect(ruleLabel(select(-1, "MAC 2311", "MAC 2312"))).toBe("No courses required");
   });
 
   it("handles unknown course codes as zero credits that still satisfy a rule", () => {
