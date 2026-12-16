@@ -2,7 +2,6 @@
 
 import hashlib
 import json
-import os
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -12,10 +11,14 @@ from urllib.parse import urlencode
 
 import requests
 
+from unf_scrapers.json_output import write_text_atomic
+
 DEFAULT_CACHE_DIR = Path(__file__).resolve().parents[1] / ".cache"
 DEFAULT_USER_AGENT = "unf4year-scraper/0.1 (+https://github.com/ismaelromeroo/unf4year)"
 RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
+MAX_RETRY_AFTER_SECONDS = 60.0
 
+ResponseValidator = Callable[["HttpResponse"], None]
 SessionSetup = Callable[["ClientSession"], None]
 
 
@@ -65,17 +68,18 @@ class _DiskCache:
         path = self._directory / f"{key}.json"
         if not path.exists():
             return None
-        return json.loads(path.read_text(encoding="utf-8"))
+        try:
+            entry = json.loads(path.read_text(encoding="utf-8"))
+            entry["status"], entry["text"]
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+        return entry
 
     def store(self, key: str, entry: dict[str, Any]) -> None:
         """Atomically write ``entry`` for ``key`` (no-op when caching is disabled)."""
         if self._directory is None:
             return
-        self._directory.mkdir(parents=True, exist_ok=True)
-        path = self._directory / f"{key}.json"
-        temp_path = path.with_name(path.name + ".tmp")
-        temp_path.write_text(json.dumps(entry, ensure_ascii=False), encoding="utf-8")
-        os.replace(temp_path, path)
+        write_text_atomic(self._directory / f"{key}.json", json.dumps(entry, ensure_ascii=False))
 
 
 class _RateLimiter:
@@ -97,11 +101,12 @@ class _RateLimiter:
 
 
 def _retry_after_seconds(response: requests.Response) -> float:
-    """Read a numeric Retry-After header, treating anything else as zero."""
+    """Read a numeric Retry-After header (capped), treating anything else as zero."""
     try:
-        return max(0.0, float(response.headers.get("Retry-After", "0")))
+        seconds = float(response.headers.get("Retry-After", "0"))
     except ValueError:
         return 0.0
+    return min(max(0.0, seconds), MAX_RETRY_AFTER_SECONDS)
 
 
 class HttpClient:
@@ -120,6 +125,8 @@ class HttpClient:
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         """Configure caching (None disables it), pacing, retries and injectable seams."""
+        if max_retries < 0:
+            raise ValueError("max_retries must be >= 0")
         self._cache = _DiskCache(cache_dir)
         self._limiter = _RateLimiter(min_interval, clock, sleep)
         self._max_retries = max_retries
@@ -136,9 +143,13 @@ class HttpClient:
         params: Mapping[str, str] | None = None,
         headers: Mapping[str, str] | None = None,
         cache: bool = True,
+        validate: ResponseValidator | None = None,
     ) -> HttpResponse:
-        """GET ``url`` using the client's shared cookie jar."""
-        return self._send(self._shared_session(), "GET", url, params, None, headers, cache, None)
+        """GET ``url`` using the client's shared cookie jar.
+
+        ``validate`` may raise to reject a body; a rejected response is never cached.
+        """
+        return self._send(self._shared_session(), "GET", url, params, None, headers, cache, None, validate)
 
     def post(
         self,
@@ -147,9 +158,10 @@ class HttpClient:
         data: Mapping[str, str] | None = None,
         headers: Mapping[str, str] | None = None,
         cache: bool = True,
+        validate: ResponseValidator | None = None,
     ) -> HttpResponse:
         """POST form ``data`` to ``url`` using the client's shared cookie jar."""
-        return self._send(self._shared_session(), "POST", url, None, data, headers, cache, None)
+        return self._send(self._shared_session(), "POST", url, None, data, headers, cache, None, validate)
 
     def session(self, setup: SessionSetup | None = None) -> "ClientSession":
         """Open a session with its own cookie jar; ``setup`` runs before its first cache miss."""
@@ -183,6 +195,7 @@ class HttpClient:
         headers: Mapping[str, str] | None,
         use_cache: bool,
         before_miss: Callable[[], None] | None,
+        validate: ResponseValidator | None,
     ) -> HttpResponse:
         """Serve from cache when possible, otherwise fetch with pacing and retries."""
         key = _DiskCache.key(method, url, params, data)
@@ -192,12 +205,12 @@ class HttpClient:
         if before_miss is not None:
             before_miss()
         response = self._fetch_with_retries(http_session, method, url, params, data, headers)
+        result = HttpResponse(url, response.status_code, response.text, from_cache=False)
+        if validate is not None:
+            validate(result)
         if use_cache:
-            self._cache.store(
-                key,
-                {"method": method, "url": url, "body": dict(data or {}), "status": response.status_code, "text": response.text},
-            )
-        return HttpResponse(url, response.status_code, response.text, from_cache=False)
+            self._cache.store(key, {"status": result.status, "text": result.text})
+        return result
 
     def _fetch_with_retries(
         self,
@@ -255,10 +268,11 @@ class ClientSession:
         params: Mapping[str, str] | None = None,
         headers: Mapping[str, str] | None = None,
         cache: bool = True,
+        validate: ResponseValidator | None = None,
     ) -> HttpResponse:
         """GET ``url`` within this session's cookie jar."""
         return self._client._send(
-            self._http_session, "GET", url, params, None, headers, cache and not self._in_setup, self._run_setup
+            self._http_session, "GET", url, params, None, headers, cache and not self._in_setup, self._run_setup, validate
         )
 
     def post(
@@ -268,19 +282,20 @@ class ClientSession:
         data: Mapping[str, str] | None = None,
         headers: Mapping[str, str] | None = None,
         cache: bool = True,
+        validate: ResponseValidator | None = None,
     ) -> HttpResponse:
         """POST form ``data`` within this session's cookie jar."""
         return self._client._send(
-            self._http_session, "POST", url, None, data, headers, cache and not self._in_setup, self._run_setup
+            self._http_session, "POST", url, None, data, headers, cache and not self._in_setup, self._run_setup, validate
         )
 
     def _run_setup(self) -> None:
         """Run the setup callback once, uncached, just before the first network request."""
         if self._setup is None or self._in_setup:
             return
-        setup, self._setup = self._setup, None
         self._in_setup = True
         try:
-            setup(self)
+            self._setup(self)
+            self._setup = None
         finally:
             self._in_setup = False

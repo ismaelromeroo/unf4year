@@ -131,10 +131,39 @@ def test_duplicate_codes_keep_first(caplog: pytest.LogCaptureFixture) -> None:
     assert any("Duplicate MAC 2311" in record.getMessage() for record in caplog.records)
 
 
-@pytest.mark.parametrize("text", ["[]", "{}", '"x"'])
-def test_fetch_courses_rejects_bad_payload(text: str) -> None:
+@pytest.mark.parametrize("text", ["[]", "{}", '"x"', "<html>oops</html>"])
+def test_bad_payload_raises_and_is_not_cached(text: str, tmp_path: Path) -> None:
+    session = serve(text)
+    client = build_client(session, tmp_path)
+    for _ in range(2):
+        with pytest.raises(ValueError):
+            fetch_courses(client)
+    assert len(session.calls) == 2
+    assert list(tmp_path.glob("*.json")) == []
+
+
+def test_malformed_records_are_skipped(caplog: pytest.LogCaptureFixture) -> None:
+    records = json.loads(SLICE_TEXT)
+    good = len(records) - 1
+    null_title = dict(records[0], title=None)
+    null_credits = dict(records[1], creditHours=None)
+    null_department = dict(records[2], departmentName=None)
+    records += [null_title, null_credits, null_department, "junk", None, 5]
+    with caplog.at_level(logging.WARNING):
+        courses = fetch_courses(build_client(serve(json.dumps(records)), None))
+    assert len(courses) == good
+    assert sum("Skipping" in record.getMessage() for record in caplog.records) == 7
+
+
+@pytest.mark.parametrize("raw", ["(GM)", "(GM) - "])
+def test_split_title_empty_raises(raw: str) -> None:
     with pytest.raises(ValueError):
-        fetch_courses(build_client(serve(text), None))
+        split_title(raw)
+
+
+def test_parse_credits_reversed_range_raises() -> None:
+    with pytest.raises(ValueError):
+        parse_credits("v. 3-1")
 
 
 def test_full_snapshot_maps_every_record() -> None:
@@ -148,7 +177,8 @@ def test_full_snapshot_maps_every_record() -> None:
 
 
 def test_main_writes_keyed_json(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    monkeypatch.setattr(catalog_source, "HttpClient", lambda: build_client(serve(SLICE_TEXT), None))
+    session = serve(SLICE_TEXT)
+    monkeypatch.setattr(catalog_source, "HttpClient", lambda: build_client(session, None))
     out = tmp_path / "out" / "courses.json"
     assert main(["--out", str(out)]) == 0
     data = json.loads(out.read_text(encoding="utf-8"))
@@ -156,3 +186,4 @@ def test_main_writes_keyed_json(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
     assert data["MAC 2311"]["title"] == "Calculus I"
     assert "creditsMax" not in data["MAC 2311"]
     assert "Mapped 17 courses, skipped 1" in capsys.readouterr().out
+    assert len(session.calls) == 1

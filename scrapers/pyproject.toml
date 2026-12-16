@@ -17,3 +17,4 @@ include = ["unf_scrapers*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]

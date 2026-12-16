@@ -4,7 +4,7 @@ import pytest
 import requests
 
 from tests.conftest import FakeClock, FakeSession, make_response
-from unf_scrapers.http_client import FetchError, HttpClient
+from unf_scrapers.http_client import FetchError, HttpClient, HttpResponse
 
 URL = "https://example.test/data"
 
@@ -158,11 +158,69 @@ def test_setup_skipped_when_everything_cached(tmp_path: Path, clock: FakeClock) 
 
 def test_session_has_own_cookie_jar_and_closes(clock: FakeClock) -> None:
     shared, own = FakeSession({("GET", URL): ok()}), FakeSession({("GET", URL): ok()})
+    closed: list[FakeSession] = []
+    for fake in (shared, own):
+        fake.close = lambda fake=fake: closed.append(fake)  # type: ignore[method-assign]
     client = build_client([shared, own], clock, min_interval=0)
     client.get(URL)
     with client.session() as session:
         session.get(URL)
+        assert closed == []
+    assert shared.cookies is not own.cookies
     assert len(shared.calls) == 1 and len(own.calls) == 1
+    assert closed == [own]
+
+
+def test_setup_failure_is_retried_on_next_request(clock: FakeClock) -> None:
+    session = FakeSession({("GET", URL): ok()})
+    client = build_client(session, clock, min_interval=0)
+    attempts: list[int] = []
+
+    def setup(_: object) -> None:
+        attempts.append(1)
+        if len(attempts) == 1:
+            raise RuntimeError("login failed")
+
+    with client.session(setup) as client_session:
+        with pytest.raises(RuntimeError):
+            client_session.get(URL)
+        client_session.get(URL)
+        client_session.get(URL, params={"n": "2"})
+    assert attempts == [1, 1]
+
+
+def reject(response: HttpResponse) -> None:
+    raise ValueError("rejected")
+
+
+def test_rejected_response_is_not_cached(tmp_path: Path, clock: FakeClock) -> None:
+    session = FakeSession({("GET", URL): ok()})
+    client = build_client(session, clock, tmp_path, min_interval=0)
+    for _ in range(2):
+        with pytest.raises(ValueError):
+            client.get(URL, validate=reject)
+    assert len(session.calls) == 2
+    assert list(tmp_path.glob("*.json")) == []
+
+
+def test_corrupt_cache_file_is_a_miss(tmp_path: Path, clock: FakeClock) -> None:
+    session = FakeSession({("GET", URL): ok()})
+    build_client(session, clock, tmp_path).get(URL)
+    (entry,) = tmp_path.glob("*.json")
+    entry.write_text("{not json", encoding="utf-8")
+    assert not build_client(session, clock, tmp_path, min_interval=0).get(URL).from_cache
+    assert len(session.calls) == 2
+
+
+def test_retry_after_is_capped(clock: FakeClock) -> None:
+    session = FakeSession({("GET", URL): [make_response(429, headers={"Retry-After": "9999"}), make_response(200)]})
+    build_client(session, clock, min_interval=0).get(URL)
+    assert clock.sleeps == [60.0]
+
+
+def test_negative_max_retries_rejected(clock: FakeClock) -> None:
+    with pytest.raises(ValueError):
+        build_client(FakeSession(), clock, max_retries=-1)
 
 
 def test_cache_disabled_writes_nothing(tmp_path: Path, clock: FakeClock) -> None:

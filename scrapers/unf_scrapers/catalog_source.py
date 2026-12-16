@@ -13,7 +13,7 @@ from typing import Any
 from bs4 import BeautifulSoup
 
 from unf_scrapers import course_code
-from unf_scrapers.http_client import HttpClient
+from unf_scrapers.http_client import HttpClient, HttpResponse
 from unf_scrapers.json_output import DATA_DIR, write_json
 
 CATALOG_COURSES_URL = "https://webappsapi.unf.edu/cascade/api/v1/catalog/GetCourses/course"
@@ -71,6 +71,8 @@ def parse_credits(text: str) -> tuple[int, int | None]:
         raise ValueError(f"Unrecognized credit hours: {text!r}")
     minimum = int(match.group(1))
     maximum = int(match.group(2)) if match.group(2) else None
+    if maximum is not None and maximum < minimum:
+        raise ValueError(f"Credit range is reversed: {text!r}")
     return minimum, maximum
 
 
@@ -81,7 +83,10 @@ def split_title(raw: str) -> tuple[str, tuple[str, ...]]:
     if match is None:
         return title, ()
     attributes = tuple(dict.fromkeys(ATTRIBUTE_RE.findall(match.group(1))))
-    return title[match.end():].strip(), attributes
+    stripped = title[match.end():].strip()
+    if not stripped:
+        raise ValueError(f"Title is empty after removing attributes: {raw!r}")
+    return stripped, attributes
 
 
 def clean_description(raw_html: str) -> str:
@@ -89,13 +94,12 @@ def clean_description(raw_html: str) -> str:
     soup = BeautifulSoup(raw_html, "html.parser")
     for line_break in soup.find_all("br"):
         line_break.replace_with("\n")
-    text = soup.get_text().replace("\r\n", "\n").replace("\xa0", " ").replace("\u202f", " ")
-    lines = (" ".join(line.split()) for line in text.split("\n"))
+    lines = (" ".join(line.split()) for line in soup.get_text().split("\n"))
     return "\n".join(line for line in lines if line)
 
 
 def map_course(raw: dict[str, Any]) -> Course:
-    """Map one raw catalog record to a ``Course``; raises ValueError when it is invalid."""
+    """Map one raw catalog record to a ``Course``; raises when the record is invalid."""
     code = course_code.normalize(f"{raw['subjectCode']} {raw['number']}")
     subject, number = course_code.parse(code)
     level = LEVELS.get(raw["levelCode"])
@@ -118,28 +122,41 @@ def map_course(raw: dict[str, Any]) -> Course:
     )
 
 
-def fetch_raw_courses(client: HttpClient, year: str = CATALOG_YEAR) -> list[dict[str, Any]]:
-    """Download the raw catalog records for ``year``; raises if the payload is empty or malformed."""
-    payload = client.get(CATALOG_COURSES_URL, params={"year": year}).json()
+def require_record_list(response: HttpResponse) -> None:
+    """Reject a catalog response that is not a non-empty JSON list (so it is never cached)."""
+    payload = response.json()
     if not isinstance(payload, list) or not payload:
-        raise ValueError(f"Catalog response for {year} is not a non-empty list")
-    return payload
+        raise ValueError("Catalog response is not a non-empty list")
 
 
-def fetch_courses(client: HttpClient, year: str = CATALOG_YEAR) -> list[Course]:
-    """Fetch and map the catalog, skipping bad or duplicate records, sorted by code."""
+def fetch_raw_courses(client: HttpClient, year: str = CATALOG_YEAR) -> list[Any]:
+    """Download the raw catalog records for ``year``; raises if the payload is empty or malformed."""
+    response = client.get(CATALOG_COURSES_URL, params={"year": year}, validate=require_record_list)
+    return response.json()
+
+
+def map_courses(raw_records: list[Any]) -> list[Course]:
+    """Map raw records, skipping bad or duplicate ones with a warning, sorted by code."""
     courses: dict[str, Course] = {}
-    for raw in fetch_raw_courses(client, year):
+    for raw in raw_records:
+        label = raw.get("catalogImportId") if isinstance(raw, dict) else repr(raw)
         try:
+            if not isinstance(raw, dict):
+                raise ValueError("record is not an object")
             course = map_course(raw)
-        except (KeyError, ValueError) as error:
-            logger.warning("Skipping %s: %s", raw.get("catalogImportId"), error)
+        except (KeyError, ValueError, TypeError, AttributeError) as error:
+            logger.warning("Skipping %s: %s", label, error)
             continue
         if course.code in courses:
-            logger.warning("Duplicate %s (%s): keeping the first", course.code, raw.get("catalogImportId"))
+            logger.warning("Duplicate %s (%s): keeping the first", course.code, label)
             continue
         courses[course.code] = course
     return sorted(courses.values(), key=lambda course: (course.subject, course.number))
+
+
+def fetch_courses(client: HttpClient, year: str = CATALOG_YEAR) -> list[Course]:
+    """Fetch and map the catalog for ``year``."""
+    return map_courses(fetch_raw_courses(client, year))
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -148,10 +165,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--out", type=Path, default=DATA_DIR / "courses.json")
     args = parser.parse_args(argv)
     with closing(HttpClient()) as client:
-        raw_count = len(fetch_raw_courses(client))
-        courses = fetch_courses(client)
+        raw_records = fetch_raw_courses(client)
+    courses = map_courses(raw_records)
     write_json(args.out, {course.code: course.to_json() for course in courses})
-    print(f"Mapped {len(courses)} courses, skipped {raw_count - len(courses)} -> {args.out}")
+    print(f"Mapped {len(courses)} courses, skipped {len(raw_records) - len(courses)} -> {args.out}")
     return 0
 
 

@@ -23,7 +23,7 @@ def test_normalize_valid(raw: str, expected: str) -> None:
     assert course_code.normalize(raw) == expected
 
 
-@pytest.mark.parametrize("raw", ["", "MA 2311", "MAC 231", "MAC 23111", "NUR 49491", "MAC 2311LL", "2311"])
+@pytest.mark.parametrize("raw", ["", "MA 2311", "MAC 231", "MAC 23111", "NUR 49491", "MAC 2311LL", "2311", "MAC \u0662\u0663\u0661\u0661"])
 def test_normalize_invalid(raw: str) -> None:
     with pytest.raises(ValueError):
         course_code.normalize(raw)

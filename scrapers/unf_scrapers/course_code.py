@@ -2,7 +2,7 @@
 
 import re
 
-COURSE_CODE_RE = re.compile(r"^([A-Z]{3})\s*-?\s*(\d{4}[A-Z]?)$")
+COURSE_CODE_RE = re.compile(r"^([A-Z]{3})\s*-?\s*([0-9]{4}[A-Z]?)$")
 
 
 def normalize(code: str) -> str:
