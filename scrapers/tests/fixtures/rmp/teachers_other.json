@@ -1,0 +1,33 @@
+[
+  {
+    "data": {
+      "newSearch": {
+        "teachers": {
+          "didFallback": false,
+          "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": null
+          },
+          "edges": [
+            {
+              "node": {
+                "id": "VGVhY2hlciH1",
+                "legacyId": 9100011,
+                "firstName": "Zed",
+                "lastName": "Other",
+                "department": "Art",
+                "avgRating": 3.5,
+                "avgDifficulty": 3.5,
+                "numRatings": 3,
+                "wouldTakeAgainPercent": 70.0,
+                "school": {
+                  "id": "U2Nob29sLTEwMDE="
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+]

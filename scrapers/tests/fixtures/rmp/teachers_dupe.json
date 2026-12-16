@@ -1,0 +1,49 @@
+[
+  {
+    "data": {
+      "newSearch": {
+        "teachers": {
+          "didFallback": false,
+          "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": null
+          },
+          "edges": [
+            {
+              "node": {
+                "id": "VGVhY2hlciE1",
+                "legacyId": 9100006,
+                "firstName": "Sam",
+                "lastName": "Dupe",
+                "department": "Biology",
+                "avgRating": 3.0,
+                "avgDifficulty": 3.0,
+                "numRatings": 4,
+                "wouldTakeAgainPercent": 50.0,
+                "school": {
+                  "id": "U2Nob29sLTEwMDE="
+                }
+              }
+            },
+            {
+              "node": {
+                "id": "VGVhY2hlciE2",
+                "legacyId": 9100007,
+                "firstName": "Sam",
+                "lastName": "Dupe",
+                "department": "Chemistry",
+                "avgRating": 4.0,
+                "avgDifficulty": 2.0,
+                "numRatings": 6,
+                "wouldTakeAgainPercent": 80.0,
+                "school": {
+                  "id": "U2Nob29sLTEwMDE="
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+]

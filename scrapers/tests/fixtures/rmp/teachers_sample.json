@@ -1,0 +1,33 @@
+[
+  {
+    "data": {
+      "newSearch": {
+        "teachers": {
+          "didFallback": false,
+          "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": null
+          },
+          "edges": [
+            {
+              "node": {
+                "id": "VGVhY2hlciB1",
+                "legacyId": 9100003,
+                "firstName": "Greg",
+                "lastName": "Sample",
+                "department": "Statistics",
+                "avgRating": 3.8,
+                "avgDifficulty": 3.9,
+                "numRatings": 17,
+                "wouldTakeAgainPercent": 64.5,
+                "school": {
+                  "id": "U2Nob29sLTEwMDE="
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+]

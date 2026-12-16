@@ -1,0 +1,46 @@
+{
+  "data": {
+    "newSearch": {
+      "schools": {
+        "edges": [
+          {
+            "node": {
+              "id": "U2Nob29sLTk5OQ==",
+              "legacyId": 1,
+              "name": "North Florida State College",
+              "city": "Testville",
+              "state": "FL"
+            }
+          },
+          {
+            "node": {
+              "id": "U2Nob29sLTIwMDI=",
+              "legacyId": 1,
+              "name": "University of North Florida",
+              "city": "Testville",
+              "state": "GA"
+            }
+          },
+          {
+            "node": {
+              "id": "U2Nob29sLTEwMDE=",
+              "legacyId": 1,
+              "name": "University of North Florida",
+              "city": "Testville",
+              "state": "FL"
+            }
+          },
+          {
+            "node": {
+              "id": "U2Nob29sLTMwMDM=",
+              "legacyId": 1,
+              "name": "University of North Carolina",
+              "city": "Testville",
+              "state": "NC"
+            }
+          }
+        ]
+      }
+    }
+  }
+}
