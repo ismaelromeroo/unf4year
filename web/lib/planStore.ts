@@ -81,7 +81,7 @@ function isCompletedCourse(value: unknown): value is CompletedCourse {
 }
 
 /** Type guard for the persisted plan shape. */
-function isPlan(value: unknown): value is Plan {
+export function isPlan(value: unknown): value is Plan {
   const plan = value as Record<string, unknown> | null;
   return (
     typeof plan === "object" &&

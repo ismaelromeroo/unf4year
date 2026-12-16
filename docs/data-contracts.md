@@ -118,3 +118,13 @@ Producer: the build step that writes the other files. Consumers: app shell, vali
 | `parseReport` | object | `prereqsParsed`, `prereqsRaw`, `prereqParseRate`, `unmatchedProfessors`, `ambiguousProfessors`, `failedPrograms: {url, reason}[]` |
 
 Parse report definitions: `prereqsRaw` is the number of prereq trees containing at least one `{raw}` node; `prereqsParsed` is the number of trees with none; `prereqParseRate` is `prereqsParsed` divided by the total number of trees.
+
+## Plan exports
+
+Browser-only formats written by `web/lib/planCodec.ts` and `web/lib/planPdf.ts`; nothing here is written to `public/data`. The format version is `PLAN_STORAGE_VERSION` from `planStore.ts`.
+
+- **Share URL:** `<origin>/plan#plan=<version>.<payload>`. The payload is `lz-string` `compressToEncodedURIComponent(JSON.stringify(plan))`. The version sits outside the compressed part so it can be checked first.
+- **JSON file:** `{ "format": "unf4year-plan", "version": 1, "exportedAt": ISO 8601, "catalogYear"?: string, "plan": Plan }`. `catalogYear` is informational only.
+- **PDF:** the JSON file is attached as `unf4year-plan.json`; the `#plan=...` fragment is also stored in the Info key `UNF4YearPlan`. The share URL is printed on the page as a last resort.
+- **Limits (all paths):** hash at most 8,000 characters, JSON at most 256 KB, at most 40 semesters, 15 courses per semester, 300 completed courses and 10 programs, strings at most 64 characters, course codes `AAA 1234` with an optional trailing letter.
+- **Errors:** importers return `{ ok: false, error: { reason, message } }` and never throw; `message` is ready to show to the user.
