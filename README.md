@@ -48,9 +48,9 @@ Runs the catalog, Banner, prerequisite, program and RateMyProfessors steps in me
 | `--skip-rmp` | Keep the existing `professors.json` and make no RMP requests |
 | `--offline` | Use only cached responses; a cache miss is a fatal error |
 | `--cache-dir DIR` | Response cache (default `scrapers/.cache`) |
-| `--force` | Write even when a count fell below 80% of the previous `meta.json` |
+| `--force` | With an existing dataset, write anyway despite a count below 80% of the previous `meta.json`, failed programs or RMP lookups, or an unreadable `meta.json` |
 
-Exit codes: `0` written; `1` fatal stage error, contract violation or sharp shrink (nothing written); `2` usage error; `3` written, but some program pages or RMP lookups failed (listed in the summary and `meta.json`). Check an existing directory with `python -m unf_scrapers.dataset_contract --dir DIR [--sample]`.
+Exit codes: `0` written; `1` fatal stage error, contract violation or sharp shrink (nothing written; with an existing dataset this includes failed programs or RMP lookups and an unreadable `meta.json`, unless `--force`); `2` usage error; `3` written, but some program pages or RMP lookups failed (first run or `--force`) (listed in the summary and `meta.json`). Check an existing directory with `python -m unf_scrapers.dataset_contract --dir DIR [--sample]`.
 
 ## Contributing
 Work is tracked in [GitHub issues](https://github.com/ismaelromeroo/unf4year/issues). Use one branch per issue (`issue-<n>-<slug>`) and open one PR per issue. Issues labelled `ui-owner` are built by the repo owner.

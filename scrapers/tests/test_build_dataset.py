@@ -275,6 +275,13 @@ def test_skip_rmp_rejects_malformed_parse_report(tmp_path: Path, monkeypatch: py
     assert "unexpected shape" in capsys.readouterr().out
 
 
+def test_skip_rmp_rejects_non_dict_meta(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    assert run(monkeypatch, tmp_path) == 0
+    (tmp_path / "out" / "meta.json").write_text("[]", encoding="utf-8")
+    assert run(monkeypatch, tmp_path, None, "--skip-rmp") == 1
+    assert "unexpected shape" in capsys.readouterr().out
+
+
 def test_skip_rmp_summary_lists_ambiguous_names(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     assert run(monkeypatch, tmp_path) == 0
     capsys.readouterr()
@@ -313,5 +320,7 @@ def test_summary_survives_empty_terms(capsys: pytest.CaptureFixture[str], tmp_pa
     files = load_dataset_dir(tmp_path / "out")
     files["meta"]["termsCovered"] = []
     result = build_dataset.BuildResult(files, 0, build_dataset.ProgramsResult((), (), 0), None)
+    capsys.readouterr()
     build_dataset.print_summary(result, [], tmp_path)
-    assert "over 0 terms" in capsys.readouterr().out
+    output = capsys.readouterr().out
+    assert "over 0 terms" in output and " to " not in output.splitlines()[1]

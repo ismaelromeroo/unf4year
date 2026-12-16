@@ -1,7 +1,9 @@
 """Regenerate every JSON file the web app reads, in one validated, all-or-nothing run.
 
-Exit codes: 0 written; 1 fatal stage error, contract violation or suspicious shrink (nothing
-written); 2 usage error; 3 written, but some programs or RMP lookups failed.
+Exit codes: 0 written; 1 fatal stage error, contract violation, or (with an existing dataset in
+the output directory) a sharp count shrink, failed programs or RMP lookups, or an unreadable
+meta.json, unless ``--force`` (nothing written); 2 usage error; 3 written, but some programs or
+RMP lookups failed (first run, or ``--force``).
 Responses are cached forever: delete ``scrapers/.cache`` (or use ``--offline`` to forbid the
 network) to control refreshes.
 """
@@ -105,7 +107,7 @@ def parse_args(argv: Sequence[str] | None = None) -> BuildOptions:
     parser.add_argument("--skip-rmp", action="store_true", help="keep the existing professors.json instead of querying RMP")
     parser.add_argument("--offline", action="store_true", help="use only cached responses; never touch the network")
     parser.add_argument("--cache-dir", type=Path, default=DEFAULT_CACHE_DIR)
-    parser.add_argument("--force", action="store_true", help="write even when a count shrinks sharply")
+    parser.add_argument("--force", action="store_true", help="write over an existing dataset despite a sharp shrink, failed programs or RMP lookups, or an unreadable meta.json")
     args = parser.parse_args(argv)
     if args.out.resolve() == (DATA_DIR / "sample").resolve():
         parser.error("--out must not be the sample fixtures directory")
