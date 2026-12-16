@@ -5,7 +5,7 @@ import { loadDataset } from "./data";
 import type { JsonReader } from "./data";
 import { FILLS_UP_THRESHOLD, validatePlan } from "./planValidation";
 import type { ValidationData, ValidationPlan, Warning, WarningKind } from "./planValidation";
-import type { CompletedCourse, PrereqNode } from "./types";
+import type { CompletedCourse, Offering, PrereqNode } from "./types";
 
 const dataRoot = fileURLToPath(new URL("../public/data/", import.meta.url));
 const fsReader: JsonReader = async (relativePath) =>
@@ -159,15 +159,37 @@ describe("fillsUp", () => {
     expect(kinds(warningsFor(p, "202680", code))).not.toContain("fillsUp");
   });
 
-  it("uses a 0.9 threshold", () => {
-    expect(FILLS_UP_THRESHOLD).toBe(0.9);
+  it("warns at the threshold but not just below it", () => {
+    const offeringWith = (avgFillRate: number): Offering => ({
+      terms: [],
+      seasons: { fall: 1, spring: 1, summer: 1 },
+      instructorsByTerm: {},
+      avgFillRate,
+    });
+    const d: ValidationData = {
+      prereqs: {},
+      offerings: {
+        "BELOW 1": offeringWith(FILLS_UP_THRESHOLD - 0.01),
+        "AT 1": offeringWith(FILLS_UP_THRESHOLD),
+      },
+    };
+    const result = validatePlan(plan({ "202680": ["BELOW 1", "AT 1"] }), d)["202680"];
+    expect(result["BELOW 1"]).toEqual([]);
+    expect(result["AT 1"]).toEqual([{ kind: "fillsUp", avgFillRate: FILLS_UP_THRESHOLD }]);
   });
 });
 
 describe("prereq tree shapes", () => {
   const synthetic = (tree: PrereqNode): ValidationData => ({
     prereqs: { "XXX 1000": tree },
-    offerings: {},
+    offerings: {
+      "XXX 1000": {
+        terms: [],
+        seasons: { fall: 1, spring: 1, summer: 1 },
+        instructorsByTerm: {},
+        avgFillRate: null,
+      },
+    },
   });
   const course = (code: string): PrereqNode => ({ course: code });
   const unmetOf = (tree: PrereqNode, completed: string[]) => {
@@ -183,6 +205,51 @@ describe("prereq tree shapes", () => {
   it("drops met children of an and and collapses to a single leaf", () => {
     const tree: PrereqNode = { and: [course("A 1"), course("B 1")] };
     expect(unmetOf(tree, ["A 1"])).toEqual({ kind: "missingPrereq", unmet: course("B 1") });
+  });
+
+  it("does not crash on empty groups", () => {
+    expect(unmetOf({ and: [] }, [])).toBeUndefined();
+    expect(unmetOf({ or: [] }, [])).toEqual({ kind: "missingPrereq", unmet: { or: [] } });
+  });
+
+  it("satisfies a co-requisite from an earlier semester but not a later one", () => {
+    const d = synthetic({ course: "A 1", coreq: true });
+    const earlier = plan({ "202610": ["A 1"], "202680": ["XXX 1000"] });
+    const later = plan({ "202680": ["XXX 1000"], "202710": ["A 1"] });
+    expect(kinds(warningsFor(earlier, "202680", "XXX 1000", d))).toEqual([]);
+    expect(kinds(warningsFor(later, "202680", "XXX 1000", d))).toEqual(["missingPrereq"]);
+  });
+
+  it("passes a retake when a failing attempt precedes a passing one", () => {
+    const p = plan({ "202680": ["MAA 4211"] }, [
+      done("MAC 2313"),
+      done("MAS 3105"),
+      done("MHF 3202", "F"),
+      done("MHF 3202", "B"),
+    ]);
+    expect(kinds(warningsFor(p, "202680", "MAA 4211"))).toEqual([]);
+  });
+
+  it("accepts a grade outside the scale even with a minimum", () => {
+    const p = plan({ "202680": ["MAA 4211"] }, [done("MAC 2313"), done("MAS 3105"), done("MHF 3202", "TR")]);
+    expect(kinds(warningsFor(p, "202680", "MAA 4211"))).toEqual([]);
+  });
+
+  it("falls back to the pass check for an unknown minimum grade", () => {
+    const tree: PrereqNode = { course: "A 1", minGrade: "Z" };
+    const passing = plan({ "202680": ["XXX 1000"] }, [done("A 1", "D")]);
+    const failing = plan({ "202680": ["XXX 1000"] }, [done("A 1", "F")]);
+    expect(kinds(warningsFor(passing, "202680", "XXX 1000", synthetic(tree)))).toEqual([]);
+    expect(kinds(warningsFor(failing, "202680", "XXX 1000", synthetic(tree)))).toEqual(["missingPrereq"]);
+  });
+
+  it("reports raw text only from the unsatisfied part of the tree", () => {
+    const tree: PrereqNode = {
+      and: [{ raw: "A" }, { or: [course("X 1"), { raw: "B" }] }],
+    };
+    const p = plan({ "202680": ["XXX 1000"] }, [done("X 1")]);
+    const warnings = warningsFor(p, "202680", "XXX 1000", synthetic(tree));
+    expect(warnings).toEqual([{ kind: "rawPrereq", text: ["A"] }]);
   });
 
   it("prunes nested groups", () => {
@@ -224,15 +291,24 @@ describe("validatePlan", () => {
     expect(kinds(warningsFor(reversed, "202680", "MAA 4211"))).toEqual([]);
   });
 
+  it("pins duplicate semester ids: the later entry wins and sees the earlier one's courses", () => {
+    const p = plan({}, [done("MAC 2313"), done("MAS 3105")]);
+    p.semesters.push({ id: "202680", courses: ["MHF 3202"] }, { id: "202680", courses: ["MAA 4211"] });
+    const result = validatePlan(p, data);
+    expect(Object.keys(result["202680"])).toEqual(["MAA 4211"]);
+    expect(kinds(result["202680"]["MAA 4211"])).toEqual([]);
+  });
+
   it("does not mutate deep-frozen inputs", () => {
-    const deepFreeze = <T,>(value: T): T => {
+    const deepFreeze = <T>(value: T): T => {
       if (typeof value === "object" && value !== null && !Object.isFrozen(value)) {
         Object.freeze(value);
         Object.values(value).forEach(deepFreeze);
       }
       return value;
     };
-    const frozenPlan = deepFreeze(structuredClone(plan({ "202610": ["MAA 4211"] }, MAA_PREREQS)));
+    const outOfOrder = plan({ "202680": ["MAA 4211"], "202610": ["MHF 3202"] }, MAA_PREREQS);
+    const frozenPlan = deepFreeze(structuredClone(outOfOrder));
     const frozenData = deepFreeze(structuredClone(data));
     expect(() => validatePlan(frozenPlan, frozenData)).not.toThrow();
   });

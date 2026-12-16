@@ -1,6 +1,7 @@
 import type {
   CourseCode,
   Dataset,
+  Offering,
   Plan,
   PrereqNode,
   Season,
@@ -15,13 +16,16 @@ export type ValidationData = Pick<Dataset, "prereqs" | "offerings">;
 /** Average fill rate at or above which a course is flagged as filling up. */
 export const FILLS_UP_THRESHOLD = 0.9;
 
+/** One problem found on a planned course. */
 export type Warning =
   | { kind: "missingPrereq"; unmet: PrereqNode }
   | { kind: "rawPrereq"; text: string[] }
   | { kind: "offSeason"; season: Season; offeredSeasons: Season[] }
   | { kind: "fillsUp"; avgFillRate: number };
 
+/** Discriminant of {@link Warning}. */
 export type WarningKind = Warning["kind"];
+/** Warnings keyed by semester id, then by course code ([] when clean). */
 export type PlanWarnings = Record<TermCode, Record<CourseCode, Warning[]>>;
 
 type Verdict = "met" | "unmet" | "unknown";
@@ -36,7 +40,9 @@ interface TakenContext {
   sameTerm: Set<CourseCode>;
 }
 
-const GRADE_SCALE = ["A", "A-", "B+", "B", "B-", "C+", "C", "C-", "D+", "D", "D-", "F"];
+/** Passing letter grades, best first. */
+const GRADE_SCALE = ["A", "A-", "B+", "B", "B-", "C+", "C", "C-", "D+", "D", "D-"];
+/** Grades that never satisfy a prerequisite, whatever the minimum. */
 const FAILING_GRADES = new Set(["F", "W", "WF", "I", "NG", "U"]);
 const LOWEST_PASSING_GRADE = "D-";
 const SEASON_BY_SUFFIX: Record<string, Season> = {
@@ -51,14 +57,19 @@ function seasonOf(term: TermCode): Season | null {
   return match ? SEASON_BY_SUFFIX[match[1]] : null;
 }
 
-/** True when a recorded grade satisfies the optional minimum grade. */
+/**
+ * True when a recorded grade satisfies the optional minimum grade.
+ * A null grade (in progress or unrecorded) passes. Failing grades never pass.
+ * A grade outside the scale (S, P, transfer codes) passes even with a minimum.
+ * An unrecognised minimum falls back to the plain "is a passing grade" check.
+ */
 function gradeMeets(grade: string | null, minGrade?: string): boolean {
   if (grade === null) return true;
   if (FAILING_GRADES.has(grade)) return false;
   const gradeRank = GRADE_SCALE.indexOf(grade);
-  const minRank = GRADE_SCALE.indexOf(minGrade ?? LOWEST_PASSING_GRADE);
   if (gradeRank === -1) return true;
-  if (minRank === -1) return gradeRank <= GRADE_SCALE.indexOf(LOWEST_PASSING_GRADE);
+  const minRank = GRADE_SCALE.indexOf(minGrade ?? LOWEST_PASSING_GRADE);
+  if (minRank === -1) return true;
   return gradeRank <= minRank;
 }
 
@@ -79,16 +90,17 @@ function evaluate(node: PrereqNode, taken: TakenContext): Verdict {
   return verdicts.includes("unknown") ? "unknown" : isAnd ? "met" : "unmet";
 }
 
-/** Narrows an unmet tree to the parts the student still has to satisfy. */
-function prune(node: PrereqNode, taken: TakenContext): PrereqNode {
+/**
+ * Narrows a tree to the parts the student still has to satisfy: an `and` keeps
+ * only children whose verdict is in `keep`; an unsatisfied `or` keeps all of them.
+ */
+function prune(node: PrereqNode, taken: TakenContext, keep: Verdict[]): PrereqNode {
   if ("and" in node) {
-    return collapse(
-      node.and.filter((child) => evaluate(child, taken) === "unmet").map((child) => prune(child, taken)),
-      "and",
-    );
+    const remaining = node.and.filter((child) => keep.includes(evaluate(child, taken)));
+    return collapse(remaining.map((child) => prune(child, taken, keep)), "and");
   }
   if ("or" in node) {
-    return collapse(node.or.map((child) => prune(child, taken)), "or");
+    return collapse(node.or.map((child) => prune(child, taken, keep)), "or");
   }
   return node;
 }
@@ -110,15 +122,17 @@ function prereqWarnings(tree: PrereqNode | undefined, taken: TakenContext): Warn
   const verdict = evaluate(tree, taken);
   if (verdict === "met") return [];
   const warnings: Warning[] = [];
-  if (verdict === "unmet") warnings.push({ kind: "missingPrereq", unmet: prune(tree, taken) });
-  const text = collectRawText(tree);
+  if (verdict === "unmet") {
+    warnings.push({ kind: "missingPrereq", unmet: prune(tree, taken, ["unmet"]) });
+  }
+  const text = collectRawText(prune(tree, taken, ["unmet", "unknown"]));
   if (text.length > 0) warnings.push({ kind: "rawPrereq", text });
   return warnings;
 }
 
 function seasonWarnings(
   term: TermCode,
-  offering: ValidationData["offerings"][CourseCode] | undefined,
+  offering: Offering | undefined,
 ): Warning[] {
   const season = seasonOf(term);
   if (season === null) return [];
@@ -126,7 +140,7 @@ function seasonWarnings(
   return offeredSeasons.includes(season) ? [] : [{ kind: "offSeason", season, offeredSeasons }];
 }
 
-function fillWarnings(offering: ValidationData["offerings"][CourseCode] | undefined): Warning[] {
+function fillWarnings(offering: Offering | undefined): Warning[] {
   const rate = offering?.avgFillRate ?? null;
   return rate !== null && rate >= FILLS_UP_THRESHOLD ? [{ kind: "fillsUp", avgFillRate: rate }] : [];
 }
@@ -150,7 +164,7 @@ export function validatePlan(plan: ValidationPlan, data: ValidationData): PlanWa
   const earlier = new Set<CourseCode>();
   for (const semester of ordered) {
     const sameTerm = new Set(semester.courses);
-    const taken: TakenContext = { completed, earlier: new Set(earlier), sameTerm };
+    const taken: TakenContext = { completed, earlier, sameTerm };
     const byCourse: Record<CourseCode, Warning[]> = {};
     for (const code of semester.courses) {
       byCourse[code] = [
