@@ -4,6 +4,8 @@ Sources: the Banner prerequisite HTML (preferred) and the ``Prerequisite:`` /
 ``Co-requisite:`` lines of the catalog description (fallback). Text that cannot be
 interpreted safely is kept as ``{"raw": text}``; a course code is never dropped silently.
 Operator precedence follows the catalog convention: ``or`` binds tighter than ``and``.
+Known limitation: a Title Case name or a parenthesized text group right after a course code
+(``MAC 2311 Calculus I``, ``MUO 3503 (Opera Ensemble)``) is treated as a course title and dropped.
 """
 
 import argparse
@@ -27,7 +29,7 @@ _CODE_RE = re.compile(rf"\b{_CODE}\b")
 _SLASH_CODES_RE = re.compile(r"\b([A-Z]{3})\s?([0-9]{4}[A-Z]?)/([0-9]{4}[A-Z]?)\b")
 _LABEL_RE = re.compile(
     r"(?i)(?P<recommended>recommended\s+)?"
-    r"(?P<label>pre-?requisites?/co-?requisites?|pre-?requisites?|co-?requisites?)\s*:"
+    r"(?P<label>pre-?requisites?/co-?requisites?|pre-?requisites?|co-?requisites?)(?:\s*:|(?=\s+" + _CODE + "))"
 )
 _LEADING_FILLER_RE = re.compile(
     r"(?i)^(?:students\s+must\s+(?:have\s+)?complete[d]?\s+)+"
@@ -303,7 +305,7 @@ class _Parser:
 
     def parse(self) -> PrereqNode:
         """Parse the whole token list or raise ``_ParseError``."""
-        node = self._expr()
+        node = self._expr(self.bare_list_kind)
         if self._peek() is not None:
             raise _ParseError("unexpected trailing token")
         return node
@@ -328,17 +330,17 @@ class _Parser:
             return token
         return None
 
-    def _expr(self) -> PrereqNode:
-        """Semicolon-separated parts are conjunctions."""
-        parts = [self._part()]
+    def _expr(self, first_bare_kind: str = "and") -> PrereqNode:
+        """Semicolon-separated parts are conjunctions; ``first_bare_kind`` applies to the first part only."""
+        parts = [self._part(first_bare_kind)]
         while self._accept("semi"):
             parts.append(self._part())
         return parts[0] if len(parts) == 1 else {"and": parts}
 
-    def _part(self) -> PrereqNode:
+    def _part(self, bare_kind: str = "and") -> PrereqNode:
         """Comma-separated segments joined by the word that starts the last segment.
 
-        Without a joiner word the list is an ``and`` (an ``or`` after "one of"). Pinned behavior:
+        Without a joiner word the list is an ``and`` (an ``or`` for the first part after "one of"). Pinned behavior:
         "A, or B and C" is ``or[A, and[B, C]]`` and "A, B, or C and D" is ``or[A, B, and[C, D]]``.
         """
         segments = [self._segment()]
@@ -352,7 +354,7 @@ class _Parser:
         joiner = operators[-1]
         if not all(op is None for op in operators[:-1]) and any(op != joiner for op in operators[:-1]):
             raise _ParseError("mixed list operators")
-        kind = joiner or self.bare_list_kind
+        kind = joiner or bare_kind
         checked = segments if joiner is None else segments[:-1] if len(segments) >= 3 else []
         if any(s.kind not in (None, kind) for s in checked):
             raise _ParseError("ambiguous comma list")
