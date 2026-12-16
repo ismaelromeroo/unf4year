@@ -8,6 +8,10 @@ import type {
   ProgramsFile,
 } from "./types";
 
+/**
+ * Typed loaders for public/data. The default reader uses fetch and so works only
+ * in the browser; on the server inject `read` via LoadOptions.
+ */
 export type DataSource = "real" | "sample";
 export type DataFile =
   | "courses"
@@ -23,6 +27,9 @@ export interface LoadOptions {
   source?: DataSource;
   read?: JsonReader;
 }
+
+/** The only meta.schemaVersion these loaders understand. */
+export const SCHEMA_VERSION = 1;
 
 const fetchCache = new Map<string, Promise<unknown>>();
 
@@ -42,6 +49,11 @@ export function dataPath(file: DataFile, source: DataSource): string {
 }
 
 async function fetchJson(relativePath: string): Promise<unknown> {
+  if (typeof window === "undefined") {
+    throw new Error(
+      "The default data reader is browser-only; pass a `read` function in LoadOptions on the server",
+    );
+  }
   const url = `/data/${relativePath}`;
   const response = await fetch(url);
   if (!response.ok) {
@@ -50,13 +62,16 @@ async function fetchJson(relativePath: string): Promise<unknown> {
   return response.json();
 }
 
-/** Default reader: fetches from /data, caching one promise per URL. */
+/** Browser-only default reader: fetches from /data, caching one promise per path. */
 function cachedFetchReader(relativePath: string): Promise<unknown> {
   let cached = fetchCache.get(relativePath);
   if (!cached) {
     cached = fetchJson(relativePath);
     fetchCache.set(relativePath, cached);
-    cached.catch(() => fetchCache.delete(relativePath));
+    const entry = cached;
+    entry.catch(() => {
+      if (fetchCache.get(relativePath) === entry) fetchCache.delete(relativePath);
+    });
   }
   return cached;
 }
@@ -72,7 +87,16 @@ export const loadOfferings = (o?: LoadOptions) => loadFile<OfferingsFile>("offer
 export const loadPrereqs = (o?: LoadOptions) => loadFile<PrereqsFile>("prereqs", o);
 export const loadPrograms = (o?: LoadOptions) => loadFile<ProgramsFile>("programs", o);
 export const loadProfessors = (o?: LoadOptions) => loadFile<ProfessorsFile>("professors", o);
-export const loadMeta = (o?: LoadOptions) => loadFile<DatasetMeta>("meta", o);
+/** Loads meta.json and rejects an unsupported schemaVersion. */
+export async function loadMeta(options?: LoadOptions): Promise<DatasetMeta> {
+  const meta = await loadFile<DatasetMeta>("meta", options);
+  if (meta.schemaVersion !== SCHEMA_VERSION) {
+    throw new Error(
+      `Unsupported schemaVersion ${String(meta.schemaVersion)}: expected ${SCHEMA_VERSION}`,
+    );
+  }
+  return meta;
+}
 
 /** Loads all six data files in parallel. */
 export async function loadDataset(options?: LoadOptions): Promise<Dataset> {

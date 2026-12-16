@@ -2,6 +2,8 @@
 
 Types live in `web/lib/types.ts`; loaders in `web/lib/data.ts`. This page documents the JSON files.
 
+The loaders are browser-only unless a `read` function is passed in `LoadOptions`: the default reader uses a relative `fetch` and throws on the server. `loadMeta` (and so `loadDataset`) throws when `meta.schemaVersion` is not `1`.
+
 ## Overview
 
 - Location: `web/public/data/*.json` (real data) and `web/public/data/sample/*.json` (hand-made fixtures).
@@ -23,7 +25,7 @@ Missing key: the course is not in the catalog.
 | `subject`, `number` | string | e.g. `"MAA"`, `"4211"` |
 | `title` | string | General-education prefix removed |
 | `credits` | number | Minimum credits |
-| `creditsMax` | number, optional | Only for variable-credit courses |
+| `creditsMax` | number, optional | Only for variable-credit courses; set only when max > min |
 | `description` | string | Plain text; `Prerequisite:` / `Co-requisite:` lines kept |
 | `department`, `college` | string | Catalog names |
 | `level` | `"undergraduate"` \| `"graduate"` | |
@@ -32,7 +34,7 @@ Missing key: the course is not in the catalog.
 Catalog-field mapping:
 
 - `creditHours` `"v. 1-3"` becomes `credits: 1`, `creditsMax: 3`; `"3"` becomes `credits: 3`.
-- The title prefix matching `^\s*\(([A-Z]{1,3})\)\s*-?\s*` is removed and its capture goes into `attributes`.
+- Leading general-education prefixes matching `^((?:\([A-Z]{1,3}\)\s*)+)(?:[-–:]\s*)?` are stripped from the title. Stacked prefixes such as `(GM)(GW)` are all removed, `-`, `–` or `:` is accepted as a separator, and each code goes into `attributes`, de-duplicated in order.
 - `description` is HTML converted to plain text.
 
 ```json
@@ -61,7 +63,7 @@ Missing key: not offered in any term of `meta.termsCovered`.
 ## prereqs.json
 
 Producer: prerequisite parser. Consumers: planner validation. Keyed by course code.
-Missing key: no prerequisites. Trees may reference codes absent from `courses.json`.
+Missing key: no prerequisites. Trees may reference codes absent from `courses.json` in real data; the sample fixture is stricter and a test requires every referenced code to exist.
 
 `PrereqNode` is one of `{and: PrereqNode[]}`, `{or: PrereqNode[]}`, `{course, minGrade?, coreq?}` (`coreq` true means may be taken concurrently), or `{raw: string}` for text the parser could not interpret.
 
@@ -113,3 +115,5 @@ Producer: the build step that writes the other files. Consumers: app shell, vali
 | `termsCovered` | TermCode[] | Terms the offerings data spans |
 | `counts` | object | Entry counts of the five other files |
 | `parseReport` | object | `prereqsParsed`, `prereqsRaw`, `prereqParseRate`, `unmatchedProfessors`, `ambiguousProfessors`, `failedPrograms: {url, reason}[]` |
+
+Parse report definitions: `prereqsRaw` is the number of prereq trees containing at least one `{raw}` node; `prereqsParsed` is the number of trees with none; `prereqParseRate` is `prereqsParsed` divided by the total number of trees.

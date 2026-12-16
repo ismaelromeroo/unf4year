@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { defaultDataSource, loadDataset, loadMeta } from "./data";
+import { SCHEMA_VERSION, defaultDataSource, loadDataset, loadMeta } from "./data";
 import type { JsonReader } from "./data";
 import type { PrereqNode, RequirementRule } from "./types";
 
@@ -23,7 +23,10 @@ function flattenNodes(node: PrereqNode): PrereqNode[] {
   return [node];
 }
 
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
 
 describe("loaders", () => {
   it("loads the sample dataset", async () => {
@@ -38,7 +41,7 @@ describe("loaders", () => {
     const read = vi.fn<JsonReader>(fsReader);
     await loadMeta({ source: "sample", read });
     expect(read).toHaveBeenCalledWith("sample/meta.json");
-    const realRead = vi.fn<JsonReader>(async () => ({}));
+    const realRead = vi.fn<JsonReader>(async () => ({ schemaVersion: SCHEMA_VERSION }));
     await loadMeta({ source: "real", read: realRead });
     expect(realRead).toHaveBeenCalledWith("meta.json");
   });
@@ -52,6 +55,64 @@ describe("loaders", () => {
     expect(defaultDataSource()).toBe("sample");
     vi.stubEnv("NEXT_PUBLIC_DATA_SOURCE", "bogus");
     expect(() => defaultDataSource()).toThrow(/NEXT_PUBLIC_DATA_SOURCE/);
+  });
+});
+
+describe("schema version", () => {
+  it("rejects an unsupported schemaVersion", async () => {
+    const read: JsonReader = async () => ({ schemaVersion: SCHEMA_VERSION + 1 });
+    await expect(loadMeta({ source: "sample", read })).rejects.toThrow(/schemaVersion/);
+  });
+});
+
+describe("default reader", () => {
+  const okResponse = (body: unknown) => ({ ok: true, json: async () => body });
+
+  async function freshLoadMeta() {
+    vi.resetModules();
+    return (await import("./data")).loadMeta;
+  }
+
+  it("fetches once per path and caches the promise", async () => {
+    vi.stubGlobal("window", {});
+    const fetchMock = vi.fn(async () => okResponse({ schemaVersion: SCHEMA_VERSION }));
+    vi.stubGlobal("fetch", fetchMock);
+    const load = await freshLoadMeta();
+    await load({ source: "real" });
+    await load({ source: "real" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith("/data/meta.json");
+  });
+
+  it("reports non-OK responses", async () => {
+    vi.stubGlobal("window", {});
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false, status: 404, statusText: "Not Found" })));
+    const load = await freshLoadMeta();
+    await expect(load({ source: "real" })).rejects.toThrow(
+      "Failed to load /data/meta.json: 404 Not Found",
+    );
+  });
+
+  it("evicts failed loads so the next call refetches", async () => {
+    vi.stubGlobal("window", {});
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, status: 500, statusText: "Error" })
+      .mockResolvedValueOnce(okResponse({ schemaVersion: SCHEMA_VERSION }));
+    vi.stubGlobal("fetch", fetchMock);
+    const load = await freshLoadMeta();
+    await expect(load({ source: "real" })).rejects.toThrow();
+    await expect(load({ source: "real" })).resolves.toBeDefined();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("refuses to run on the server", async () => {
+    vi.stubGlobal("window", undefined);
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const load = await freshLoadMeta();
+    await expect(load({ source: "real" })).rejects.toThrow(/pass a `read` function/);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 
@@ -110,6 +171,33 @@ describe("sample cross-file integrity", () => {
       programs: programs.length,
       professors: Object.keys(professors).length,
     });
+  });
+
+  it("keeps offerings internally consistent", async () => {
+    const { offerings } = await load();
+    const suffixSeason: Record<string, "spring" | "summer" | "fall"> = {
+      "10": "spring",
+      "50": "summer",
+      "80": "fall",
+    };
+    for (const offering of Object.values(offerings)) {
+      expect(offering.terms).toEqual([...offering.terms].sort());
+      const counts = { fall: 0, spring: 0, summer: 0 };
+      for (const term of offering.terms) counts[suffixSeason[term.slice(4)]] += 1;
+      expect(offering.seasons).toEqual(counts);
+      for (const term of Object.keys(offering.instructorsByTerm)) {
+        expect(offering.terms).toContain(term);
+      }
+    }
+  });
+
+  it("reports prereq parsing stats that match the fixture", async () => {
+    const { prereqs, meta } = await load();
+    const trees = Object.values(prereqs);
+    const raw = trees.filter((t) => flattenNodes(t).some((n) => "raw" in n)).length;
+    expect(meta.parseReport.prereqsRaw).toBe(raw);
+    expect(meta.parseReport.prereqsParsed).toBe(trees.length - raw);
+    expect(meta.parseReport.prereqParseRate).toBeCloseTo((trees.length - raw) / trees.length);
   });
 
   it("marks MAA 4211 as fall-only", async () => {
