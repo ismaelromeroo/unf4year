@@ -153,6 +153,44 @@ describe("assignment", () => {
     expect(section.rules[0]).toMatchObject({ status: "done", satisfiedBy: ["MAC 2312"] });
   });
 
+  it("puts fewer later uses ahead of done-over-planned (pinned precedence)", () => {
+    const program = madeUp(select(1, "MAC 2311", "MAC 2312"), select(1, "MAC 2312"));
+    const [section] = progress(plan(["MAC 2312"], ["MAC 2311"]), program);
+    expect(section.rules[0]).toMatchObject({ status: "planned", satisfiedBy: ["MAC 2311"] });
+    expect(section.rules[1]).toMatchObject({ status: "done", satisfiedBy: ["MAC 2312"] });
+  });
+
+  it("lets a count-2 select share courses with a later select rule", () => {
+    const program = madeUp(
+      select(2, "MAC 2311", "MAC 2312", "MAC 2313"),
+      select(1, "MAC 2313"),
+    );
+    const [section] = progress(plan(["MAC 2313", "MAC 2312", "MAC 2311"]), program);
+    expect(section.rules[0]).toMatchObject({
+      status: "done",
+      satisfiedBy: ["MAC 2311", "MAC 2312"],
+    });
+    expect(section.rules[1].satisfiedBy).toEqual(["MAC 2313"]);
+  });
+
+  it("derives creditsNeeded from the cheapest options of a select rule", () => {
+    const program = madeUp(select(2, "MAC 2311", "STA 4202", "MAS 3105"), select(1, "MAC 2312", "STA 4222"));
+    const [section] = progress(plan(), program);
+    expect(section.creditsNeeded).toBe(3 + 4 + 3);
+  });
+
+  it("treats select count 0 or less as needing nothing", () => {
+    for (const count of [0, -1]) {
+      const [section] = progress(plan(), madeUp(select(count, "MAC 2311", "MAC 2312")));
+      expect(section.rules[0]).toMatchObject({ status: "done", satisfiedBy: [] });
+      expect(section.creditsNeeded).toBe(0);
+    }
+  });
+
+  it("labels a rule with no courses without saying 0", () => {
+    expect(ruleLabel(all())).toBe("No courses required");
+  });
+
   it("handles unknown course codes as zero credits that still satisfy a rule", () => {
     const program = madeUp(all("ZZZ 9999"));
     const [section] = progress(plan(["ZZZ 9999"]), program);

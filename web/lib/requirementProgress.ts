@@ -52,6 +52,7 @@ function courseNoun(codes: CourseCode[], count: number): string {
 }
 
 function allLabel(codes: CourseCode[]): string {
+  if (codes.length === 0) return "No courses required";
   if (codes.length === 1) return `Take ${codes[0]}`;
   return `Take all ${codes.length} ${courseNoun(codes, codes.length)}`;
 }
@@ -68,7 +69,7 @@ const creditsOf = (code: CourseCode, courses: CoursesFile): number => courses[co
 /** How many courses a rule needs: every listed course for `all`, else `count` capped at the options. */
 function neededCount(rule: RequirementRule): number {
   const options = unique(rule.courses).length;
-  return rule.type === "all" ? options : Math.min(rule.count, options);
+  return rule.type === "all" ? options : Math.max(0, Math.min(rule.count, options));
 }
 
 /** Credits a rule needs: all of them for `all`, the cheapest `count` options for `select`. */
@@ -80,7 +81,8 @@ function ruleCredits(rule: RequirementRule, courses: CoursesFile): number {
 }
 
 /**
- * Greedy, deterministic assignment: a course fills at most one rule per program.
+ * Greedy heuristic, not an optimal matching: it is deterministic but can miss a
+ * better overall assignment. A course fills at most one rule per program.
  * `all` rules claim their courses first; `select` rules then pick candidates that
  * fewer later select rules could use, preferring done over planned, then rule order.
  * Returns the assigned courses (in rule order) for each rule, keyed by rule object.
