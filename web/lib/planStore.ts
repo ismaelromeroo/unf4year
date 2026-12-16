@@ -16,7 +16,8 @@ import type {
  *
  * The store is created with `skipHydration`, so server and first client render
  * agree. UI owner (issue #15): call `usePlanStore.persist.rehydrate()` once in a
- * useEffect on the client before relying on stored data.
+ * useEffect on the client before relying on stored data. Any action called
+ * before rehydrate() overwrites the saved plan in storage.
  */
 
 export const PLAN_STORAGE_KEY = "unf4year-plan";
@@ -50,18 +51,47 @@ export function selectPlan(state: Plan): Plan {
   return { programIds, startTerm, semesters, completed };
 }
 
+const TERM_PATTERN = /^\d{4}(10|50|80)$/;
+
+const isString = (value: unknown): value is string => typeof value === "string";
+const isTerm = (value: unknown): value is TermCode =>
+  isString(value) && TERM_PATTERN.test(value);
+const isStringArray = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every(isString);
+
+function isSemester(value: unknown): value is Semester {
+  const semester = value as Record<string, unknown> | null;
+  return (
+    typeof semester === "object" &&
+    semester !== null &&
+    isTerm(semester.id) &&
+    isStringArray(semester.courses)
+  );
+}
+
+function isCompletedCourse(value: unknown): value is CompletedCourse {
+  const entry = value as Record<string, unknown> | null;
+  return (
+    typeof entry === "object" &&
+    entry !== null &&
+    isString(entry.code) &&
+    (entry.grade === null || isString(entry.grade)) &&
+    (entry.term === null || isTerm(entry.term))
+  );
+}
+
 /** Type guard for the persisted plan shape. */
 function isPlan(value: unknown): value is Plan {
-  if (typeof value !== "object" || value === null) return false;
-  const plan = value as Record<string, unknown>;
+  const plan = value as Record<string, unknown> | null;
   return (
-    Array.isArray(plan.programIds) &&
-    typeof plan.startTerm === "string" &&
+    typeof plan === "object" &&
+    plan !== null &&
+    isStringArray(plan.programIds) &&
+    isTerm(plan.startTerm) &&
     Array.isArray(plan.semesters) &&
-    plan.semesters.every(
-      (s) => typeof s?.id === "string" && Array.isArray(s.courses),
-    ) &&
-    Array.isArray(plan.completed)
+    plan.semesters.every(isSemester) &&
+    Array.isArray(plan.completed) &&
+    plan.completed.every(isCompletedCourse)
   );
 }
 
@@ -77,16 +107,29 @@ function browserStorage(): StateStorage {
 }
 
 function sortedSemesters(semesters: Semester[]): Semester[] {
-  return [...semesters].sort((a, b) => a.id.localeCompare(b.id));
+  return [...semesters].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
+/** Copies semesters, keeping the first of duplicate ids and of duplicate courses. */
+function dedupedSemesters(semesters: Semester[]): Semester[] {
+  const seenIds = new Set<TermCode>();
+  const seenCourses = new Set<CourseCode>();
+  const result: Semester[] = [];
+  for (const { id, courses } of semesters) {
+    if (seenIds.has(id)) continue;
+    seenIds.add(id);
+    const unique = courses.filter((code) => !seenCourses.has(code) && seenCourses.add(code));
+    result.push({ id, courses: unique });
+  }
+  return sortedSemesters(result);
+}
+
+/** Copies a plan and enforces the store invariants (unique ids, courses, programs). */
 function copyPlan(plan: Plan): Plan {
   return {
-    programIds: [...plan.programIds],
+    programIds: [...new Set(plan.programIds)],
     startTerm: plan.startTerm,
-    semesters: sortedSemesters(
-      plan.semesters.map((s) => ({ id: s.id, courses: [...s.courses] })),
-    ),
+    semesters: dedupedSemesters(plan.semesters),
     completed: plan.completed.map((c) => ({ ...c })),
   };
 }
@@ -124,11 +167,9 @@ export function createPlanStore(getStorage: () => StateStorage = browserStorage)
           set({ semesters: mapSemester(removed, to, (c) => [...c, code]) });
         },
         removeCourse: (code, semesterId) => {
-          set({
-            semesters: mapSemester(get().semesters, semesterId, (c) =>
-              c.filter((x) => x !== code),
-            ),
-          });
+          const { semesters } = get();
+          if (!semesters.find((s) => s.id === semesterId)?.courses.includes(code)) return;
+          set({ semesters: mapSemester(semesters, semesterId, (c) => c.filter((x) => x !== code)) });
         },
         addSemester: (season) => {
           const { semesters, startTerm } = get();
@@ -140,7 +181,9 @@ export function createPlanStore(getStorage: () => StateStorage = browserStorage)
           return id;
         },
         removeSemester: (id) => {
-          set({ semesters: get().semesters.filter((s) => s.id !== id) });
+          const { semesters } = get();
+          if (!semesters.some((s) => s.id === id)) return;
+          set({ semesters: semesters.filter((s) => s.id !== id) });
         },
         setPrograms: (programIds) => set({ programIds: [...new Set(programIds)] }),
         setCompleted: (completed) => set({ completed: completed.map((c) => ({ ...c })) }),
@@ -154,8 +197,10 @@ export function createPlanStore(getStorage: () => StateStorage = browserStorage)
         storage: createJSONStorage(getStorage),
         partialize: selectPlan,
         skipHydration: true,
-        migrate: (persisted, version) =>
-          version === PLAN_STORAGE_VERSION && isPlan(persisted) ? persisted : emptyPlan(),
+        // zustand calls migrate only when the stored version differs from
+        // PLAN_STORAGE_VERSION. Version 1 is the first schema, so there is nothing to
+        // migrate from: older or unknown versions are discarded.
+        migrate: () => emptyPlan(),
         merge: (persisted, current) =>
           isPlan(persisted) ? { ...current, ...copyPlan(persisted) } : current,
       },

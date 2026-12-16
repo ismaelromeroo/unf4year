@@ -44,6 +44,11 @@ describe("emptyPlan", () => {
     expect(emptyPlan(new Date(2026, 2, 1)).startTerm).toBe("202680");
     expect(emptyPlan(new Date(2026, 11, 16)).startTerm).toBe("202780");
   });
+
+  it("switches to next year on September 1", () => {
+    expect(emptyPlan(new Date(2026, 7, 31)).startTerm).toBe("202680");
+    expect(emptyPlan(new Date(2026, 8, 1)).startTerm).toBe("202780");
+  });
 });
 
 describe("addSemester", () => {
@@ -261,5 +266,98 @@ describe("server rendering", () => {
     expect(store.persist).toBeDefined();
     store.getState().setPrograms(["cs"]);
     expect(store.getState().programIds).toEqual(["cs"]);
+  });
+});
+
+describe("no-ops and immutability", () => {
+  it("keeps the same semesters reference when nothing matches", () => {
+    const store = storeWithSemesters();
+    store.getState().addCourse("COP 2220", "202580");
+    const before = store.getState().semesters;
+    store.getState().removeCourse("MAC 2311", "202580");
+    store.getState().removeCourse("COP 2220", "202610");
+    store.getState().removeSemester("209980");
+    expect(store.getState().semesters).toBe(before);
+  });
+
+  it("never mutates previous arrays", () => {
+    const store = storeWithSemesters();
+    const actions: Array<() => void> = [
+      () => store.getState().addCourse("COP 2220", "202580"),
+      () => store.getState().addCourse("MAC 2311", "202580"),
+      () => store.getState().moveCourse("COP 2220", "202580", "202610"),
+      () => store.getState().removeCourse("COP 2220", "202610"),
+      () => store.getState().addSemester("summer"),
+      () => store.getState().removeSemester("202650"),
+      () => store.getState().setPrograms(["cs", "cs"]),
+      () => store.getState().setCompleted([{ code: "A 1", grade: null, term: null }]),
+    ];
+    for (const act of actions) {
+      const { semesters, programIds, completed } = store.getState();
+      const snapshot = structuredClone({ semesters, programIds, completed });
+      act();
+      expect({ semesters, programIds, completed }).toEqual(snapshot);
+    }
+  });
+});
+
+describe("replacePlan invariants", () => {
+  it("dedupes semester ids, courses and programs, first wins", () => {
+    const store = newStore();
+    store.getState().replacePlan({
+      programIds: ["cs", "cs"],
+      startTerm: "202580",
+      semesters: [
+        { id: "202610", courses: ["B 1", "A 1"] },
+        { id: "202580", courses: ["A 1", "C 1", "C 1"] },
+        { id: "202580", courses: ["D 1"] },
+      ],
+      completed: [],
+    });
+    expect(store.getState().programIds).toEqual(["cs"]);
+    expect(store.getState().semesters).toEqual([
+      { id: "202580", courses: ["C 1"] },
+      { id: "202610", courses: ["B 1", "A 1"] },
+    ]);
+  });
+});
+
+describe("corrupt storage", () => {
+  const base = { programIds: ["cs"], startTerm: "202580", semesters: [], completed: [] };
+  const cases: Record<string, unknown> = {
+    "non-string program id": { ...base, programIds: [1] },
+    "bad start term": { ...base, startTerm: "2025" },
+    "bad start term suffix": { ...base, startTerm: "202520" },
+    "bad semester id": { ...base, semesters: [{ id: "x", courses: [] }] },
+    "non-string course": { ...base, semesters: [{ id: "202580", courses: [1] }] },
+    "non-object semester": { ...base, semesters: [null] },
+    "non-object completed": { ...base, completed: ["COP 2220"] },
+    "non-string completed code": { ...base, completed: [{ code: 1, grade: null, term: null }] },
+    "bad completed grade": { ...base, completed: [{ code: "A 1", grade: 4, term: null }] },
+    "bad completed term": { ...base, completed: [{ code: "A 1", grade: null, term: "x" }] },
+  };
+
+  it.each(Object.entries(cases))("falls back to an empty plan: %s", async (_name, state) => {
+    const storage = memoryStorage();
+    storage.map.set(PLAN_STORAGE_KEY, JSON.stringify({ state, version: 1 }));
+    const store = createPlanStore(() => storage);
+    await store.persist.rehydrate();
+    expect(store.getState().programIds).toEqual([]);
+    expect(store.getState().semesters).toEqual([]);
+  });
+
+  it("dedupes duplicates found in valid-shaped storage", async () => {
+    const storage = memoryStorage();
+    const state = {
+      ...base,
+      semesters: [
+        { id: "202580", courses: ["A 1"] },
+        { id: "202610", courses: ["A 1"] },
+      ],
+    };
+    storage.map.set(PLAN_STORAGE_KEY, JSON.stringify({ state, version: 1 }));
+    const store = createPlanStore(() => storage);
+    await store.persist.rehydrate();
+    expect(store.getState().semesters.map((s) => s.courses)).toEqual([["A 1"], []]);
   });
 });
