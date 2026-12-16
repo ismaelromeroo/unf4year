@@ -46,6 +46,9 @@ class RmpFake(requests.Session):
     @staticmethod
     def _teachers(last: str, after: str | None) -> dict[str, Any]:
         """Serve page ``after`` (cursor ``page-N``) of the fixture for ``last``; unknown names find nobody."""
+        if last == "endless":
+            cursor = f"c{int(after[1:]) + 1 if after else 0}"
+            return {"data": {"newSearch": {"teachers": {"didFallback": False, "pageInfo": {"hasNextPage": True, "endCursor": cursor}, "edges": []}}}}
         path = FIXTURES / f"teachers_{last}.json"
         if not path.exists():
             return {"data": {"newSearch": {"teachers": {"didFallback": False, "pageInfo": {"hasNextPage": False, "endCursor": None}, "edges": []}}}}

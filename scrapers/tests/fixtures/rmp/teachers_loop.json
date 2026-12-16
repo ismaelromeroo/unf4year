@@ -1,0 +1,33 @@
+[
+  {
+    "data": {
+      "newSearch": {
+        "teachers": {
+          "didFallback": false,
+          "pageInfo": {
+            "hasNextPage": true,
+            "endCursor": "page-0"
+          },
+          "edges": [
+            {
+              "node": {
+                "id": "VGVhY2hlciA1",
+                "legacyId": 9100001,
+                "firstName": "Ada",
+                "lastName": "Loop",
+                "department": "Mathematics",
+                "avgRating": 4.46,
+                "avgDifficulty": 3.24,
+                "numRatings": 42,
+                "wouldTakeAgainPercent": 88.0,
+                "school": {
+                  "id": "U2Nob29sLTEwMDE="
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+]

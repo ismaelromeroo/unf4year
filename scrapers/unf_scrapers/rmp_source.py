@@ -31,7 +31,17 @@ AUTH_HEADERS = {"Authorization": "Basic dGVzdDp0ZXN0"}
 PAGE_SIZE = 20
 RMP_MIN_INTERVAL = 2.0
 PARTIAL_FAILURE_EXIT_CODE = 3
-DEPARTMENT_STOPWORDS = frozenset({"and", "of", "school", "college", "department"})
+MAX_PAGES = 50
+# Words too common across departments to show that two department names are the same field.
+DEPARTMENT_STOPWORDS = frozenset(
+    {
+        "and", "of", "the", "school", "college", "department", "division", "institute",
+        "science", "sciences", "studies", "engineering", "education", "health", "arts",
+        "applied", "general", "technology", "management", "systems",
+    }
+)
+# Failures of one lookup that must not abort the run: network, rejected body, unexpected shape.
+LOOKUP_ERRORS = (FetchError, ValueError, KeyError, TypeError)
 
 SCHOOL_QUERY = """
 query SchoolSearch($query: SchoolSearchQuery!) {
@@ -196,21 +206,24 @@ def search_teachers(client: HttpClient, school_id: str, last_name: str) -> list[
     """Return every teacher at ``school_id`` that RMP finds for ``last_name``, across all pages.
 
     A ``didFallback`` page means RMP ignored the school filter, so its teachers are discarded.
+    Paging stops when the cursor is missing or does not advance, and after ``MAX_PAGES`` pages.
     """
-    teachers: list[RmpTeacher] = []
+    teachers: dict[str, RmpTeacher] = {}
     cursor: str | None = None
-    while True:
+    for _ in range(MAX_PAGES):
         variables = {"query": {"text": last_name, "schoolID": school_id}, "first": PAGE_SIZE, "after": cursor}
         page = graphql(client, TEACHER_QUERY, variables)["newSearch"]["teachers"]
         if page["didFallback"]:
             break
-        teachers.extend(
-            parse_teacher(edge["node"]) for edge in page["edges"] if edge["node"]["school"]["id"] == school_id
-        )
-        cursor = page["pageInfo"]["endCursor"]
-        if not page["pageInfo"]["hasNextPage"] or cursor is None:
+        for edge in page["edges"]:
+            if edge["node"]["school"]["id"] == school_id:
+                found = parse_teacher(edge["node"])
+                teachers[found.rmp_id] = found
+        next_cursor = page["pageInfo"]["endCursor"]
+        if not page["pageInfo"]["hasNextPage"] or next_cursor is None or next_cursor == cursor:
             break
-    return teachers
+        cursor = next_cursor
+    return list(teachers.values())
 
 
 def first_name_tier(banner_first: str, rmp_first: str) -> int:
@@ -230,47 +243,69 @@ def _last_name_parts(last_name: str) -> set[str]:
     return {normalize_name(part) for part in re.split(r"[-\s]+", last_name)} - {""}
 
 
+def last_name_penalty(banner: BannerName, teacher: RmpTeacher) -> int | None:
+    """0 for equal last names, 1 when one is a part of the other's compound name, else None."""
+    banner_last, teacher_last = normalize_name(banner.last), normalize_name(teacher.last_name)
+    if banner_last == teacher_last:
+        return 0
+    if banner_last in _last_name_parts(teacher.last_name) or teacher_last in _last_name_parts(banner.last):
+        return 1
+    return None
+
+
 def candidate_tier(banner: BannerName, teacher: RmpTeacher) -> int:
     """Combined fit of ``teacher`` for ``banner`` (0 = reject).
 
-    Equal last names keep the first-name tier; one name being a part of the other's compound
-    last name (``Garcia`` vs ``Garcia-Lopez``) lowers it by one.
+    Equal last names keep the first-name tier; a compound last-name match
+    (``Garcia`` vs ``Garcia-Lopez``) lowers it by one.
     """
-    banner_last, teacher_last = normalize_name(banner.last), normalize_name(teacher.last_name)
-    if banner_last == teacher_last:
-        penalty = 0
-    elif banner_last in _last_name_parts(teacher.last_name) or teacher_last in _last_name_parts(banner.last):
-        penalty = 1
-    else:
+    penalty = last_name_penalty(banner, teacher)
+    if penalty is None:
         return 0
     return max(0, first_name_tier(banner.first, teacher.first_name) - penalty)
 
 
 def department_overlap(left: str, right: str) -> bool:
-    """Whether two department names share a significant word."""
+    """Whether two department names are the same field.
+
+    Compares words outside ``DEPARTMENT_STOPWORDS``: two must be shared, or one if a name has
+    only one (``Computing`` vs ``School of Computing``). Names that differ only by generic
+    words (``Computer Science`` vs ``Political Science``) do not overlap.
+    """
 
     def words(text: str) -> set[str]:
         return set(re.findall(r"[a-z0-9]+", text.casefold())) - DEPARTMENT_STOPWORDS
 
-    return bool(words(left) & words(right))
+    left_words, right_words = words(left), words(right)
+    needed = min(2, len(left_words), len(right_words))
+    return needed > 0 and len(left_words & right_words) >= needed
+
+
+def _overlaps_any(teacher: RmpTeacher, departments: Iterable[str]) -> bool:
+    """Whether ``teacher``'s department overlaps any of ``departments``."""
+    return any(department_overlap(teacher.department, own) for own in departments)
 
 
 def match_name(banner: BannerName, candidates: Iterable[RmpTeacher], departments: Iterable[str]) -> RmpTeacher | Ambiguous | None:
     """Pick the profile for ``banner`` among ``candidates``, or report it ambiguous or absent.
 
-    Takes the best first-name tier. A lone candidate matches, unless it only shares an initial and
-    no department. With several, exactly one department overlap decides; otherwise ambiguous.
+    Takes the best first-name tier. A compound last-name match counts only with a department
+    overlap. A lone candidate matches, unless it only shares an initial and no department. With
+    several, exactly one department overlap decides; otherwise ambiguous.
     """
     departments = list(departments)
+    candidates = [
+        teacher
+        for teacher in candidates
+        if last_name_penalty(banner, teacher) != 1 or _overlaps_any(teacher, departments)
+    ]
     scored = [(candidate_tier(banner, teacher), teacher) for teacher in candidates]
     scored = [(tier, teacher) for tier, teacher in scored if tier >= 1]
     if not scored:
         return None
     best = max(tier for tier, _ in scored)
     top = tuple(teacher for tier, teacher in scored if tier == best)
-    overlapping = tuple(
-        teacher for teacher in top if any(department_overlap(teacher.department, own) for own in departments)
-    )
+    overlapping = tuple(teacher for teacher in top if _overlaps_any(teacher, departments))
     if len(top) == 1:
         return top[0] if best > 1 or overlapping else Ambiguous(top)
     return overlapping[0] if len(overlapping) == 1 else Ambiguous(top)
@@ -325,7 +360,7 @@ def match_professors(
     for group in by_last.values():
         try:
             candidates = search_teachers(client, school_id, parsed[group[0]].last)
-        except (FetchError, ValueError) as error:
+        except LOOKUP_ERRORS as error:
             logger.warning("RMP lookup failed for %r: %s", parsed[group[0]].last, error)
             failed.update(group)
             continue
@@ -383,28 +418,39 @@ def _print_summary(result: MatchResult, total: int) -> None:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Write ``professors.json`` for the instructors in ``offerings.json``; exit 1 if the school is
-    not found, 3 if some lookups failed.
+    """Write ``professors.json`` for the instructors in ``offerings.json``.
+
+    Exit codes: 0 ok; 1 no instructors, school not found, or nothing matched; 3 some lookups failed
+    (or all of them, when nothing matched). On exit 1, or 3 with nothing matched, no file is written,
+    so a previous ``professors.json`` stays untouched.
 
     Responses are cached forever: delete ``scrapers/.cache`` to refresh ratings.
     """
     parser = argparse.ArgumentParser(description="Match Banner instructors to RateMyProfessors.")
     parser.add_argument("--offerings", type=Path, default=DATA_DIR / "offerings.json")
-    parser.add_argument("--courses", type=Path, help="courses.json, used to break ties by department")
+    parser.add_argument("--courses", type=Path, help="courses.json for department tie-breaks (default: the data dir's, if present)")
     parser.add_argument("--out", type=Path, default=DATA_DIR / "professors.json")
     parser.add_argument("--report", type=Path, help="write unmatched/ambiguous names here")
     parser.add_argument("--school-id", help="skip the school lookup")
     args = parser.parse_args(argv)
     offerings = _read_json(args.offerings)
-    courses = _read_json(args.courses) if args.courses else {}
+    courses_path = args.courses or DATA_DIR / "courses.json"
+    courses = _read_json(courses_path) if courses_path.exists() else {}
     names = instructor_names(offerings)
+    if not names:
+        print(f"No instructors in {args.offerings}; nothing written")
+        return 1
     with closing(HttpClient(min_interval=RMP_MIN_INTERVAL)) as client:
         try:
             school_id = args.school_id or find_school_id(client)
-        except (FetchError, ValueError) as error:
+        except LOOKUP_ERRORS as error:
             print(f"School not found: {error}")
             return 1
         result = match_professors(client, school_id, names, departments_by_instructor(offerings, courses))
+    if not result.matched:
+        _print_summary(result, len(names))
+        print("Nothing matched; professors.json left untouched")
+        return PARTIAL_FAILURE_EXIT_CODE if result.failed else 1
     write_json(args.out, {name: result.matched[name].to_json() for name in sorted(result.matched)})
     if args.report:
         write_json(args.report, match_report(result))

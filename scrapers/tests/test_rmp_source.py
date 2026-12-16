@@ -81,6 +81,18 @@ def test_search_teachers_follows_pages_and_filters_school() -> None:
     assert [t.legacy_id for t in search_teachers(make_client(fake), UNF_SCHOOL_ID, "Example")] == [9100001]
 
 
+def test_search_teachers_stops_on_repeating_cursor() -> None:
+    fake = RmpFake()
+    found = search_teachers(make_client(fake), UNF_SCHOOL_ID, "Loop")
+    assert len(found) == 1 and len(fake.calls) == 2
+
+
+def test_search_teachers_caps_pages() -> None:
+    fake = RmpFake()
+    assert search_teachers(make_client(fake), UNF_SCHOOL_ID, "Endless") == []
+    assert len(fake.calls) == rmp_source.MAX_PAGES
+
+
 def test_search_teachers_skips_fallback_results() -> None:
     assert search_teachers(make_client(RmpFake()), UNF_SCHOOL_ID, "Fallback") == []
 
@@ -149,9 +161,35 @@ def test_match_name_duplicates_ambiguous_until_department_breaks_tie() -> None:
 
 def test_match_name_compound_last_name_ranks_below_exact() -> None:
     compound = teacher("c", 3, "Maria", "Garcia-Lopez", "Nursing")
-    assert match_name(BannerName("Garcia", "Maria"), [compound], []) == compound
+    banner = BannerName("Garcia", "Maria")
+    assert match_name(banner, [compound], ["Nursing"]) == compound
     exact = teacher("d", 4, "Maria", "Garcia", "Nursing")
-    assert match_name(BannerName("Garcia", "Maria"), [compound, exact], []) == exact
+    assert match_name(banner, [compound, exact], ["Nursing"]) == exact
+
+
+def test_match_name_compound_last_name_needs_department_overlap() -> None:
+    compound = teacher("c", 3, "Maria", "Garcia-Lopez", "Nursing")
+    assert match_name(BannerName("Garcia", "Maria"), [compound], []) is None
+    assert match_name(BannerName("Garcia", "Maria"), [compound], ["Music"]) is None
+
+
+def test_generic_words_do_not_make_departments_overlap() -> None:
+    assert not department_overlap("Computer Science", "Political Science")
+    assert not department_overlap("Health Sciences", "Public Health Studies")
+    assert department_overlap("Computer Science", "School of Computer Science and Engineering")
+    assert department_overlap("Mathematics & Statistics", "Mathematics")
+
+
+def test_wrong_department_cannot_promote_initial_only_match() -> None:
+    politics = teacher(first="Albert", last="Placeholder", department="Political Science")
+    banner = BannerName("Placeholder", "Alan")
+    assert match_name(banner, [politics], ["Computer Science"]) == Ambiguous((politics,))
+
+
+def test_same_name_profiles_stay_ambiguous_with_unrelated_department() -> None:
+    politics = teacher("a", 1, "Sam", "Dupe", "Political Science")
+    biology = teacher("b", 2, "Sam", "Dupe", "Biology")
+    assert match_name(BannerName("Dupe", "Sam"), [politics, biology], ["Computer Science"]) == Ambiguous((politics, biology))
 
 
 def test_resolve_conflicts_keeps_single_best_claim() -> None:
@@ -184,7 +222,7 @@ NAMES = [
 
 
 def test_every_name_lands_in_exactly_one_bucket() -> None:
-    departments = {"Dupe, Sam": {"Biology"}, "Placeholder, Alan T.": {"Computing"}}
+    departments = {"Dupe, Sam": {"Biology"}, "Placeholder, Alan T.": {"Computing"}, "Garcia, Maria": {"Nursing"}}
     result = match_professors(make_client(RmpFake()), UNF_SCHOOL_ID, NAMES, departments)
     assert set(result.matched) == {"Example, Ada L.", "Sample, Gregory P.", "Placeholder, Alan T.", "Stub, Ben", "Dupe, Sam", "Garcia, Maria"}
     assert set(result.ambiguous) == {"Twin, Pat"}
@@ -206,6 +244,13 @@ def test_one_request_per_last_name_and_cache_serves_a_rerun(tmp_path: Path) -> N
     assert len(fake.calls) == 1
     again = match_professors(make_client(RmpFake(strict=True), tmp_path), UNF_SCHOOL_ID, names, {})
     assert again == first
+
+
+@pytest.mark.parametrize("last_name", ["Nullschool", "Nonum"])
+def test_malformed_response_counts_as_failed(last_name: str) -> None:
+    result = match_professors(make_client(RmpFake()), UNF_SCHOOL_ID, [f"{last_name}, Ada", "Example, Ada"], {})
+    assert result.failed == (f"{last_name}, Ada",)
+    assert set(result.matched) == {"Example, Ada"}
 
 
 def test_failed_lookup_goes_to_failed_and_unmatched(tmp_path: Path) -> None:
@@ -259,3 +304,26 @@ def test_main_exits_3_on_failed_lookup(tmp_path: Path, monkeypatch: pytest.Monke
     patch_client(monkeypatch, RmpFake(failing_last_names=frozenset({"sample"})))
     assert main(args) == 3
     assert list(json.loads((tmp_path / "professors.json").read_text(encoding="utf-8"))) == ["Example, Ada L."]
+
+
+def test_main_keeps_existing_file_when_every_lookup_failed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    args = write_inputs(tmp_path, ["Sample, Greg"])
+    (tmp_path / "professors.json").write_text('{"keep": true}', encoding="utf-8")
+    patch_client(monkeypatch, RmpFake(failing_last_names=frozenset({"sample"})))
+    assert main(args) == 3
+    assert (tmp_path / "professors.json").read_text(encoding="utf-8") == '{"keep": true}'
+
+
+def test_main_keeps_existing_file_when_nothing_matched(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    args = write_inputs(tmp_path, ["Nobody, Nemo"])
+    (tmp_path / "professors.json").write_text('{"keep": true}', encoding="utf-8")
+    patch_client(monkeypatch, RmpFake())
+    assert main(args) == 1
+    assert (tmp_path / "professors.json").read_text(encoding="utf-8") == '{"keep": true}'
+
+
+def test_main_exits_1_on_empty_offerings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    args = write_inputs(tmp_path, [])
+    patch_client(monkeypatch, RmpFake(strict=True))
+    assert main(args) == 1
+    assert not (tmp_path / "professors.json").exists()
