@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 
 import pytest
+import requests
 from bs4 import BeautifulSoup
 
 from tests.conftest import FakeClock, FakeSession, make_response
@@ -233,6 +234,9 @@ def test_computer_science_page() -> None:
     sections = {section.name: section for section in program.sections}
     all_codes = {code for section in program.sections for rule in section.rules for code in rule.courses}
     assert not {"BSC 1005", "PHY 2053", "AST 2002", "SPC 4064", "PHY 2048C"} & all_codes
+    assert any(note.endswith("include: AST 2002, BSC 1010C, BSC 1011C, CHM 2045, CHM 2046, ESC 2000") for note in program.notes)
+    assert not any("BSC 1005" in note for note in program.notes)
+    assert any("grade of C or better" in note for note in program.notes)
     assert sections["Core Requirements"].rules == (
         AllRule(("COT 3100", "COP 3503", "COP 3530", "CIS 3253", "COP 3703", "CNT 4504")),
     )
@@ -244,12 +248,58 @@ def test_computer_science_page() -> None:
 
 def test_parse_program_page_errors() -> None:
     link = LINKS["COAS-BSASTA"]
-    with pytest.raises(ValueError, match="no requirement sections"):
+    with pytest.raises(ValueError, match="no section.description"):
         parse_program_page("<h1>major: X</h1>", link)
+    with pytest.raises(ValueError, match="title not found"):
+        parse_program_page('<section class="description"><h3>A (3 credits)</h3>COP2220 P</section>', link)
+    with pytest.raises(ValueError, match="no requirement sections"):
+        parse_program_page('<h1>major: X</h1><section class="description">COP2220 P</section>', link)
     with pytest.raises(ValueError, match="no requirement rules"):
         parse_program_page(
             '<h1><span>major</span>: X</h1><section class="description"><h3>A (3 credits)</h3>Text</section>', link
         )
+
+
+def test_missing_degree_on_a_major_is_noted() -> None:
+    html = read_fixture("COAS-BSASTA.html").replace('class="degree"', 'class="other"')
+    program = parse_program_page(html, LINKS["COAS-BSASTA"])
+    assert program.name == "Statistics"
+    assert degree_requirements.MISSING_DEGREE_NOTE in program.notes
+
+
+def test_option_block_becomes_one_note_and_no_rules() -> None:
+    html = (
+        "<p>Choose one of two options:<br/>Extra rule.</p><p>OPTION A:<br/>MAC2311 Calc (4)</p>"
+        "<p>OPTION B:<br/>MAC2312 Calc (4)<br/><br/>COP2220 P (3)</p>"
+    )
+    sections, notes = sections_of(html)
+    assert notes == ["Sec: Choose one of two options: Extra rule. OPTION A: MAC2311 Calc (4) OPTION B: MAC2312 Calc (4)"]
+    assert sections[0].rules == (AllRule(("COP 2220",)),)
+
+
+def test_example_lists_become_notes_and_exclusion_lists_are_ignored() -> None:
+    html = (
+        "Courses that satisfy this requirement include:<br/>AST2002 A (3)<br/>BSC1010C B (4)<br/><br/>COP2220 P (3)"
+        "<p>Courses that may not be used:<br/>PHY2053 C (3)</p>"
+    )
+    sections, notes = sections_of(html)
+    assert notes == ["Sec: Courses that satisfy this requirement include: AST 2002, BSC 1010C"]
+    assert sections[0].rules == (AllRule(("COP 2220",)),)
+
+
+def test_recommended_does_not_swallow_following_courses() -> None:
+    assert rules_of("Taking X is recommended.<br/>COP2220 P (3)") == [{"type": "all", "courses": ["COP 2220"]}]
+
+
+def test_condition_prose_becomes_a_deduplicated_capped_note() -> None:
+    long_text = "Students must " + "x" * 600
+    sections, notes = parse_sections(
+        lines_of(f"<h3>A (3 credits)</h3>A grade of C is required.<br/>Nothing here.<br/>{long_text}<h3>B (3 credits)</h3>A grade of C is required.")
+    )
+    assert notes[0] == "A: A grade of C is required."
+    assert notes[1].startswith("A: Students must xxx") and notes[1].endswith("...")
+    assert len(notes[1]) == degree_requirements.MAX_NOTE_LENGTH
+    assert len(notes) == 3 and notes[2] == "B: A grade of C is required."
 
 
 def test_parse_program_index_keeps_ug_entries_with_absolute_urls() -> None:
@@ -286,7 +336,7 @@ def build_client(session: FakeSession, cache_dir: Path | None) -> HttpClient:
     )
 
 
-def page_script() -> dict[tuple[str, str], list]:
+def page_script() -> dict[tuple[str, str], list[requests.Response]]:
     missing = ProgramLink("GONE", f"{BASE}/x/GONE.html", "major")
     no_section = ProgramLink("NOSEC", f"{BASE}/x/NOSEC.html", "major")
     no_rules = ProgramLink("NORULES", f"{BASE}/x/NORULES.html", "minor")
@@ -295,6 +345,7 @@ def page_script() -> dict[tuple[str, str], list]:
         ("GET", LINKS["COAS-BSASTA"].url): [make_response(200, read_fixture("COAS-BSASTA.html"))],
         ("GET", missing.url): [make_response(404)],
         ("GET", no_section.url): [make_response(200, "<html>maintenance</html>")],
+        ("GET", f"{BASE}/x/NOH1.html"): [make_response(200, '<section class="description"><h3>A (3 credits)</h3>COP2220 P</section>')],
         ("GET", no_rules.url): [make_response(200, no_rules_page)],
     }
 
@@ -304,6 +355,7 @@ def test_fetch_programs_collects_failures_and_caches(tmp_path: Path) -> None:
         LINKS["COAS-BSASTA"],
         ProgramLink("GONE", f"{BASE}/x/GONE.html", "major"),
         ProgramLink("NOSEC", f"{BASE}/x/NOSEC.html", "major"),
+        ProgramLink("NOH1", f"{BASE}/x/NOH1.html", "major"),
         ProgramLink("NORULES", f"{BASE}/x/NORULES.html", "minor"),
         ProgramLink("CERT", f"{BASE}/x/CERT.html", "certificate"),
     ]
@@ -312,29 +364,82 @@ def test_fetch_programs_collects_failures_and_caches(tmp_path: Path) -> None:
     assert {failure.url: failure.reason for failure in result.failed} == {
         f"{BASE}/x/GONE.html": "HTTP 404",
         f"{BASE}/x/NOSEC.html": "page has no section.description",
+        f"{BASE}/x/NOH1.html": "program title not found",
         f"{BASE}/x/NORULES.html": "no requirement rules found",
     }
     assert result.skipped == 1
 
-    strict = fetch_programs(build_client(FakeSession(strict=True), tmp_path), [links[0], links[3]])
+    refetch = FakeSession(page_script())
+    fetch_programs(build_client(refetch, tmp_path), links)
+    refetched = {call["url"] for call in refetch.calls}
+    assert refetched == {f"{BASE}/x/{name}.html" for name in ("GONE", "NOSEC", "NOH1")}
+
+    strict = fetch_programs(build_client(FakeSession(strict=True), tmp_path), [links[0], links[4]])
     assert [program.id for program in strict.programs] == ["COAS-BSASTA"]
     assert [failure.reason for failure in strict.failed] == ["no requirement rules found"]
 
 
-def test_main_writes_sorted_programs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    many = "".join(
-        f'<li class="item" data-level="ug" data-type="major"><a href="ug/c/P{n}.html">P</a></li>' for n in range(100)
+def index_html(count: int = 100) -> str:
+    items = "".join(
+        f'<li class="item" data-level="ug" data-type="major"><a href="ug/c/P{n}.html">P</a></li>' for n in range(count)
     )
-    index = f"<ul>{many}{read_fixture('index_slice.html')}</ul>"
-    script = {
-        ("GET", degree_requirements.PROGRAMS_INDEX_URL): [make_response(200, index)],
-        ("GET", LINKS["COAS-BSASTA"].url): [make_response(200, read_fixture("COAS-BSASTA.html"))],
-        ("GET", LINKS["MINORAMAT3"].url): [make_response(200, read_fixture("MINORAMAT3.html"))],
-    }
-    session = FakeSession(script)
+    return f"<ul>{items}{read_fixture('index_slice.html')}</ul>"
+
+
+def run_main(monkeypatch: pytest.MonkeyPatch, script: dict[tuple[str, str], list[requests.Response]], args: list[str]) -> int:
+    session = FakeSession({("GET", degree_requirements.PROGRAMS_INDEX_URL): [make_response(200, index_html())], **script})
     monkeypatch.setattr(degree_requirements, "HttpClient", lambda: build_client(session, None))
+    return main(args)
+
+
+GOOD_PAGES = {
+    ("GET", LINKS["COAS-BSASTA"].url): [make_response(200, read_fixture("COAS-BSASTA.html"))],
+    ("GET", LINKS["MINORAMAT3"].url): [make_response(200, read_fixture("MINORAMAT3.html"))],
+}
+
+
+def test_main_writes_sorted_programs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     out = tmp_path / "programs.json"
-    assert main(["--out", str(out), "--only", "MINORAMAT3", "COAS-BSASTA"]) == 0
+    assert run_main(monkeypatch, GOOD_PAGES, ["--out", str(out), "--only", "MINORAMAT3", "COAS-BSASTA"]) == 0
     written = json.loads(out.read_text(encoding="utf-8"))
     assert [program["id"] for program in written] == ["COAS-BSASTA", "MINORAMAT3"]
-    assert "Parsed 2 programs, 0 failed, 0 certificates skipped" in capsys.readouterr().out
+    assert "Parsed 2 programs, 0 failed, 0 skipped (certificates/other)" in capsys.readouterr().out
+
+
+def test_main_rejects_only_without_out(monkeypatch: pytest.MonkeyPatch) -> None:
+    with pytest.raises(SystemExit) as exit_info:
+        run_main(monkeypatch, GOOD_PAGES, ["--only", "MINORAMAT3"])
+    assert exit_info.value.code == 2
+
+
+def test_main_unknown_only_id_fails_without_writing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = tmp_path / "programs.json"
+    out.write_text("keep", encoding="utf-8")
+    assert run_main(monkeypatch, GOOD_PAGES, ["--out", str(out), "--only", "MINORAMAT3", "NOPE"]) == 1
+    assert out.read_text(encoding="utf-8") == "keep"
+    assert "Unknown program ids: NOPE" in capsys.readouterr().out
+
+
+def test_main_does_not_overwrite_with_nothing_when_all_pages_fail(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = tmp_path / "programs.json"
+    out.write_text("keep", encoding="utf-8")
+    broken = {("GET", link.url): [make_response(404)] for link in parse_program_index(index_html())}
+    assert run_main(monkeypatch, broken, ["--out", str(out)]) == 1
+    assert out.read_text(encoding="utf-8") == "keep"
+    printed = capsys.readouterr().out
+    assert "FAILED" in printed and "nothing written" in printed
+
+
+def test_recursion_error_on_a_page_is_a_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    def too_deep(html: str, link: ProgramLink) -> None:
+        raise RecursionError("maximum recursion depth exceeded")
+
+    monkeypatch.setattr(degree_requirements, "parse_program_page", too_deep)
+    session = FakeSession({("GET", LINKS["COAS-BSASTA"].url): [make_response(200, read_fixture("COAS-BSASTA.html"))]})
+    result = fetch_programs(build_client(session, None), [LINKS["COAS-BSASTA"]])
+    assert result.programs == ()
+    assert [failure.reason for failure in result.failed] == ["maximum recursion depth exceeded"]

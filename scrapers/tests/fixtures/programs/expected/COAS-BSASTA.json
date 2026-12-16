@@ -4,11 +4,15 @@
   "type": "major",
   "url": "https://www.unf.edu/catalog/programs/ug/coas/COAS-BSASTA.html",
   "notes": [
+    "Prerequisites: All transfer courses require prior approval of department chairperson. A grade of C or better is required in all statistics prerequisites.",
     "Prerequisites: SELECT 1 STATISTICS (STA) COURSE",
     "Prerequisites: SCIENTIFIC COMPUTER PROGRAMMING COURSE Department recommends a computer programming language course (COP) in PASCAL, FORTRAN, C, C+, C++",
     "Prerequisites: SELECT 2 LAB SCIENCE COURSES in BSC CHM PHY GLY Must be designed for science majors",
+    "Major Requirements: Grades of C or higher required in all major courses.",
+    "Major Electives: Grades of C or higher required in all major electives.",
     "A minor is required.",
-    "Free Electives: ELECTIVES 8 HRS (3000/4000 LEVEL)"
+    "Free Electives: ELECTIVES 8 HRS (3000/4000 LEVEL)",
+    "Free Electives: This degree requires a minimum of 120 total hours with 48 upper (3000/4000) level hours. Free electives may be courses in any discipline (provided the required prerequisites are met) and they are the hours needed to satisfy the total hour requirement. These hours may vary (consult your advisor about free elective hours needed to graduate)."
   ],
   "sections": [
     {

@@ -1,13 +1,23 @@
 """Parse UNF catalog program pages into requirement sections for ``programs.json``.
 
 Only ``all`` and ``select`` rules are emitted. Anything the checklist cannot express
-(empty selects, OPTION blocks, credit selects, ranges, free-text rules) goes into the
-program ``notes`` as ``"<Section>: <catalog text>"``.
+(empty selects, OPTION blocks, credit selects, ranges, all-caps requirement lines, example
+course lists after "...include:") goes into the program ``notes`` as
+``"<Section>: <catalog text>"``. So do prose lines that state a condition (they contain a
+word such as grade, GPA, required, must, minimum, maximum, hours, residency, repeat,
+approval or "no more than"; see ``CONDITION_RE``). Notes are display-only, de-duplicated,
+and capped at ``MAX_NOTE_LENGTH`` characters (cut with an ellipsis).
+
+Still ignored on purpose: ``Prerequisite:`` / ``Co-requisite:`` lines, course lists that
+follow "cannot / may not be used" or "does not count", indented course lines outside a
+select (annotations such as an alternative lab), indented prose that follows nothing,
+and other prose that states no condition. Course ``OR`` alternatives inside a select
+are flattened into its course list.
 """
 
 import argparse
 import re
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from contextlib import closing
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -24,26 +34,32 @@ from unf_scrapers.json_output import DATA_DIR, write_json
 PROGRAMS_INDEX_URL = "https://www.unf.edu/catalog/programs/"
 MIN_INDEX_LINKS = 100
 MINOR_REQUIRED_NOTE = "A minor is required."
+MISSING_DEGREE_NOTE = "Degree type not found on the catalog page."
 
-HEADING_RE = re.compile(r"^(.*?)\s*\(\s*(\d+)(?:\s*-\s*\d+)?\s*(?:credits?|hours?|hrs?)\s*\)\s*$", re.IGNORECASE)
+HEADING_RE = re.compile(r"^(.*?)\s*\(\s*([0-9]+)(?:\s*-\s*[0-9]+)?\s*(?:credits?(?:\s+hours?)?|hours?|hrs?)\s*\)\s*$", re.IGNORECASE)
 MINOR_REQUIRED_RE = re.compile(r"^minor required$", re.IGNORECASE)
 DEGREE_ABBREVIATION_RE = re.compile(r"\(([^()]+)\)\s*$")
 SKIP_LINE_RE = re.compile(r"^(?:Prerequisite|Co-?requisite)s?:", re.IGNORECASE)
 OPTION_RE = re.compile(r"^OPTION\s+\w+")
-COURSE_RE = re.compile(r"^([A-Z]{3})\s?(\d{4}[A-Z]?)\b(?!\s*-\s*\d)")
-COURSE_SPLIT_RE = re.compile(r"\s+OR\s+(?=[A-Z]{3}\s?\d{4})")
-COURSE_CREDITS_RE = re.compile(r"\((\d+)(?:\s*credits?)?\)", re.IGNORECASE)
-RANGE_RE = re.compile(r"^[A-Z]{3}\s?\d{4}\s*-\s*\d{4}")
+COURSE_RE = re.compile(r"^([A-Z]{3})\s?([0-9]{4}[A-Z]?)\b(?!\s*-\s*[0-9])")
+COURSE_SPLIT_RE = re.compile(r"\s+OR\s+(?=[A-Z]{3}\s?[0-9]{4})")
+COURSE_CREDITS_RE = re.compile(r"\(([0-9]+)(?:\s*credits?)?\)", re.IGNORECASE)
+RANGE_RE = re.compile(r"^[A-Z]{3}\s?[0-9]{4}\s*-\s*[0-9]{4}")
 NUMBER_WORDS = {
     word: value
     for value, word in enumerate(("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"), 1)
 }
-SELECT_RE = re.compile(r"\b(select|choose)\s+(any\s+)?(\d{1,2}|" + "|".join(NUMBER_WORDS) + r")\b", re.IGNORECASE)
+SELECT_RE = re.compile(r"\b(select|choose)\s+(any\s+)?([0-9]{1,2}|" + "|".join(NUMBER_WORDS) + r")\b", re.IGNORECASE)
 SELECT_WORD_RE = re.compile(r"\b(select|choose)\b", re.IGNORECASE)
 CREDIT_UNIT_RE = re.compile(r"\s*(?:credit|hours?\b|hrs?\b)", re.IGNORECASE)
-EXCLUDE_TRIGGER_RE = re.compile(
-    r"cannot be used|may not be used|do(?:es)? not count|include:\s*$|such as|recommended", re.IGNORECASE
+EXCLUDE_RE = re.compile(r"\b(?:cannot|can not|may not|will not|do(?:es)? not) (?:be )?(?:used|count|counted)", re.IGNORECASE)
+EXAMPLES_RE = re.compile(r"include:\s*$", re.IGNORECASE)
+CONDITION_RE = re.compile(
+    r"grade|gpa|required?\b|requires|not available|residen|repeat|must|minimum|maximum|at least|no more than"
+    r"|hours|approval|permission|admission|only\b",
+    re.IGNORECASE,
 )
+MAX_NOTE_LENGTH = 500
 UPPERCASE_PROSE_RATIO = 0.8
 
 
@@ -304,7 +320,8 @@ class _SectionBuilder:
         self.notes: list[str] = []
         self._all_courses: list[str] = []
         self._select: _OpenSelect | None = None
-        self._excluding = False
+        self._mode: Literal["exclude", "examples"] | None = None
+        self._examples_note = 0
         self._option_parts: list[str] = []
         self._option_ended = False
         self._tail_note: int | None = None
@@ -324,7 +341,7 @@ class _SectionBuilder:
 
     def _on_break(self) -> None:
         """A paragraph break ends the exclusion list, and any group that has content."""
-        self._excluding = False
+        self._mode = None
         self._tail_note = None
         if self._option_parts:
             self._option_ended = True
@@ -361,13 +378,17 @@ class _SectionBuilder:
 
     def _on_course_line(self, refs: list[CourseRef], indented: bool) -> None:
         """Route a course line to the open select, the ``all`` group, or nowhere."""
-        if self._excluding:
+        if self._mode == "exclude":
             return
-        if self._select is not None:
+        if self._mode == "examples":
+            separator = " " if self.notes[self._examples_note].endswith(":") else ", "
+            self.notes[self._examples_note] += separator + ", ".join(ref.code for ref in refs)
+        elif self._select is not None:
             self._select.courses.extend(refs)
         elif indented:
             return
         elif len(refs) > 1:
+            # "A OR B" outside a select: one of the two; inside a select they are flattened into its list.
             self._close_group()
             self.rules.append(SelectRule(1, _dedupe(ref.code for ref in refs), " or ".join(ref.code for ref in refs)))
         else:
@@ -376,12 +397,17 @@ class _SectionBuilder:
     def _on_prose(self, line: Line) -> None:
         """Handle text that is neither a directive nor a course."""
         text = line.text
-        if not line.indented and EXCLUDE_TRIGGER_RE.search(text):
+        if not line.indented and EXCLUDE_RE.search(text):
             self._close_group()
-            self._excluding = True
+            self._mode = "exclude"
+        elif not line.indented and EXAMPLES_RE.search(text):
+            self._close_group()
+            self._add_note(text)
+            self._mode = "examples"
+            self._examples_note = len(self.notes) - 1
         elif not line.indented and _is_uppercase_prose(text):
             self._close_group()
-            self._excluding = False
+            self._mode = None
             self._add_note(text)
         elif self._select is not None and not self._select.courses:
             self._select.details.append(text)
@@ -389,12 +415,14 @@ class _SectionBuilder:
             self._append_to_tail_note(text)
         else:
             self._close_group()
-            self._excluding = False
+            self._mode = None
+            if CONDITION_RE.search(text):
+                self._add_note(text)
 
     def _open_select(self, directive: SelectDirective) -> None:
         """Start collecting the courses of a select directive."""
         self._close_group()
-        self._excluding = False
+        self._mode = None
         self._select = _OpenSelect(directive)
 
     def _close_group(self) -> None:
@@ -444,9 +472,16 @@ class _SectionBuilder:
             self.notes[self._tail_note] += f" {text}"
 
 
-def _dedupe(codes: Any) -> tuple[str, ...]:
+def _dedupe(codes: Iterable[str]) -> tuple[str, ...]:
     """Remove duplicate codes, keeping first-seen order."""
     return tuple(dict.fromkeys(codes))
+
+
+def _cap_note(note: str) -> str:
+    """Cut a very long note to ``MAX_NOTE_LENGTH`` characters, ending with an ellipsis."""
+    if len(note) <= MAX_NOTE_LENGTH:
+        return note
+    return note[: MAX_NOTE_LENGTH - 3].rstrip() + "..."
 
 
 def parse_sections(lines: Sequence[Line]) -> tuple[list[Section], list[str]]:
@@ -463,7 +498,7 @@ def parse_sections(lines: Sequence[Line]) -> tuple[list[Section], list[str]]:
         if builder is None:
             return
         section = builder.build()
-        notes.extend(builder.notes)
+        notes.extend(note for note in map(_cap_note, builder.notes) if note not in notes)
         if section.rules or section.credits is not None:
             sections.append(section)
 
@@ -481,10 +516,28 @@ def parse_sections(lines: Sequence[Line]) -> tuple[list[Section], list[str]]:
     return sections, notes
 
 
-def _program_name(soup: BeautifulSoup, link: ProgramLink) -> str:
+def _require_page_parts(soup: BeautifulSoup) -> Tag:
+    """Return ``section.description``; raise ValueError when the page lacks a part we need."""
+    description = soup.select_one("section.description")
+    if description is None:
+        raise ValueError("page has no section.description")
+    if soup.find("h1") is None:
+        raise ValueError("program title not found")
+    if description.find("h3") is None:
+        raise ValueError("page has no requirement sections")
+    return description
+
+
+def _degree_abbreviation(soup: BeautifulSoup) -> str | None:
+    """Return the degree abbreviation such as ``BS``, or None when the page has none."""
+    degree = soup.select_one("span.degree")
+    match = DEGREE_ABBREVIATION_RE.search(_collapse(degree.get_text())) if degree else None
+    return match.group(1) if match else None
+
+
+def _program_name(soup: BeautifulSoup, link: ProgramLink, degree: str | None) -> str:
     """Build ``"Statistics - Actuarial Science, BS"`` style names from the page header."""
-    heading = soup.find("h1")
-    title = _collapse(heading.get_text()).partition(": ")[2]
+    title = _collapse(soup.find("h1").get_text()).partition(": ")[2]
     if not title:
         raise ValueError("program title not found")
     concentration = soup.select_one("span.conc")
@@ -492,21 +545,20 @@ def _program_name(soup: BeautifulSoup, link: ProgramLink) -> str:
         title += " - " + _collapse(concentration.get_text()).partition(": ")[2]
     if link.type == "minor":
         return f"{title}, Minor"
-    degree = soup.select_one("span.degree")
-    abbreviation = DEGREE_ABBREVIATION_RE.search(_collapse(degree.get_text())) if degree else None
-    return f"{title}, {abbreviation.group(1)}" if abbreviation else title
+    return f"{title}, {degree}" if degree else title
 
 
 def parse_program_page(html: str, link: ProgramLink) -> Program:
-    """Parse one program page; raises ValueError when it has no sections or no rules."""
+    """Parse one program page; raises ValueError when it has no title, sections or rules."""
     soup = BeautifulSoup(html, "html.parser")
-    description = soup.select_one("section.description")
-    if description is None or description.find("h3") is None:
-        raise ValueError("page has no requirement sections")
+    description = _require_page_parts(soup)
     sections, notes = parse_sections(flatten_lines(description))
     if not any(section.rules for section in sections):
         raise ValueError("no requirement rules found")
-    return Program(link.id, _program_name(soup, link), link.type, link.url, tuple(notes), tuple(sections))
+    degree = _degree_abbreviation(soup)
+    if link.type == "major" and degree is None:
+        notes.append(MISSING_DEGREE_NOTE)
+    return Program(link.id, _program_name(soup, link, degree), link.type, link.url, tuple(notes), tuple(sections))
 
 
 def parse_program_index(html: str) -> list[ProgramLink]:
@@ -532,9 +584,8 @@ def require_program_index(response: HttpResponse) -> None:
 
 
 def require_program_page(response: HttpResponse) -> None:
-    """Reject a page without ``section.description`` (so it is never cached)."""
-    if BeautifulSoup(response.text, "html.parser").select_one("section.description") is None:
-        raise ValueError("page has no section.description")
+    """Reject a page without a title, ``section.description`` or headings (so it is never cached)."""
+    _require_page_parts(BeautifulSoup(response.text, "html.parser"))
 
 
 def fetch_program_links(client: HttpClient) -> list[ProgramLink]:
@@ -556,30 +607,44 @@ def fetch_programs(client: HttpClient, links: Sequence[ProgramLink] | None = Non
             programs.append(parse_program_page(response.text, link))
         except FetchError as error:
             failed.append(FailedProgram(link.url, error.message))
-        except ValueError as error:
+        except (ValueError, RecursionError) as error:
             failed.append(FailedProgram(link.url, str(error)))
     programs.sort(key=lambda program: program.id)
     return ProgramsResult(tuple(programs), tuple(failed), len(links) - len(wanted))
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Write ``programs.json`` and print counts and every failure."""
+    """Write ``programs.json`` and print counts and every failure.
+
+    Returns non-zero, without writing, when an ``--only`` id is unknown or nothing parsed.
+    """
     parser = argparse.ArgumentParser(description="Parse UNF undergraduate degree requirements.")
-    parser.add_argument("--out", type=Path, default=DATA_DIR / "programs.json")
-    parser.add_argument("--only", nargs="+", metavar="ID", help="parse only these program ids")
+    parser.add_argument("--out", type=Path, help=f"output file (default {DATA_DIR / 'programs.json'})")
+    parser.add_argument("--only", nargs="+", metavar="ID", help="parse only these program ids (needs --out)")
     args = parser.parse_args(argv)
+    if args.only and args.out is None:
+        parser.error("--only writes a partial file, so --out is required")
+    out = args.out or DATA_DIR / "programs.json"
     with closing(HttpClient()) as client:
         links = fetch_program_links(client)
         if args.only:
+            unknown = sorted(set(args.only) - {link.id for link in links})
+            if unknown:
+                print(f"Unknown program ids: {', '.join(unknown)}")
+                return 1
             links = [link for link in links if link.id in args.only]
         result = fetch_programs(client, links)
-    write_json(args.out, [program.to_json() for program in result.programs])
     print(
         f"Parsed {len(result.programs)} programs, {len(result.failed)} failed, "
-        f"{result.skipped} certificates skipped -> {args.out}"
+        f"{result.skipped} skipped (certificates/other)"
     )
     for failure in result.failed:
         print(f"FAILED {failure.url}: {failure.reason}")
+    if not result.programs:
+        print("No programs parsed; nothing written")
+        return 1
+    write_json(out, [program.to_json() for program in result.programs])
+    print(f"Wrote {out}")
     return 0
 
 

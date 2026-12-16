@@ -4,6 +4,11 @@
   "type": "minor",
   "url": "https://www.unf.edu/catalog/programs/ug/ccec/MINORCCISF.html",
   "notes": [
+    "Minor: Computing: All coursework in the minor must be completed with a grade of 'C' or better.",
+    "Minor: Computing: 1. This minor is not available to majors in Computer Science, Information Systems, Information Science, Information Technology, Computer and Information Sciences, or Financial Technology (FinTech).",
+    "Minor: Computing: 2. At least 14 hours of upper-level coursework in the minor must be taken at UNF.",
+    "Minor: Computing: 3. A \"one repeat\" rule is enforced. Students not completing a minor prerequisite or requirement on the first attempt, including W, will have only one chance to repeat the course.",
+    "Minor: Computing: REQUIRED Courses (21 hours):",
     "Minor: Computing: SELECT 12 credit hours of the following Any upper (3000-4000) level computing course (prefix CAP, CAI, CDA, CEN, CIS, CNT, COP, or COT) not used to fulfill other minor requirements. A maximum of 6 credit hours of CIS3949 Experiential Studies may be taken."
   ],
   "sections": [
