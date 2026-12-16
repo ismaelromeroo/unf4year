@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "sample": true,
+  "builtAt": "2026-01-01T00:00:00Z",
+  "catalogYear": "2026-2027",
+  "termsCovered": [
+    "202480",
+    "202510",
+    "202550",
+    "202580",
+    "202610"
+  ],
+  "counts": {
+    "courses": 40,
+    "offerings": 38,
+    "prereqs": 6,
+    "programs": 3,
+    "professors": 4
+  },
+  "parseReport": {
+    "prereqsParsed": 5,
+    "prereqsRaw": 1,
+    "prereqParseRate": 0.833,
+    "unmatchedProfessors": [
+      "Unlisted, Ned Q."
+    ],
+    "ambiguousProfessors": [],
+    "failedPrograms": []
+  }
+}

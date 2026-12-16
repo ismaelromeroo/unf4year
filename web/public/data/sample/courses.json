@@ -1,0 +1,529 @@
+{
+  "MAC 1147": {
+    "code": "MAC 1147",
+    "subject": "MAC",
+    "number": "1147",
+    "title": "Precalculus",
+    "credits": 4,
+    "description": "Sample description for Precalculus.",
+    "department": "Mathematics & Statistics",
+    "college": "College of Arts and Sciences",
+    "level": "undergraduate",
+    "attributes": [
+      "GM"
+    ]
+  },
+  "MAC 2311": {
+    "code": "MAC 2311",
+    "subject": "MAC",
+    "number": "2311",
+    "title": "Calculus I",
+    "credits": 4,
+    "description": "Sample description for Calculus I.",
+    "department": "Mathematics & Statistics",
+    "college": "College of Arts and Sciences",
+    "level": "undergraduate",
+    "attributes": [
+      "GM"
+    ]
+  },
+  "MAC 2312": {
+    "code": "MAC 2312",
+    "subject": "MAC",
+    "number": "2312",
+    "title": "Calculus II",
+    "credits": 4,
+    "description": "Sample description for Calculus II.",
+    "department": "Mathematics & Statistics",
+    "college": "College of Arts and Sciences",
+    "level": "undergraduate",
+    "attributes": [
+      "GM"
+    ]
+  },
+  "MAC 2313": {
+    "code": "MAC 2313",
+    "subject": "MAC",
+    "number": "2313",
+    "title": "Calculus III",
+    "credits": 4,
+    "description": "Sample description for Calculus III.",
+    "department": "Mathematics & Statistics",
+    "college": "College of Arts and Sciences",
+    "level": "undergraduate",
+    "attributes": [
+      "GM"
+    ]
+  },
+  "MAP 2302": {
+    "code": "MAP 2302",
+    "subject": "MAP",
+    "number": "2302",
+    "title": "Ordinary Differential Equations",
+    "credits": 3,
+    "description": "Sample description for Ordinary Differential Equations.",
+    "department": "Mathematics & Statistics",
+    "college": "College of Arts and Sciences",
+    "level": "undergraduate",
+    "attributes": [
+      "GM"
+    ]
+  },
+  "MAP 4231": {
+    "code": "MAP 4231",
+    "subject": "MAP",
+    "number": "4231",
+    "title": "Operations Research",
+    "credits": 3,
+    "description": "Sample description for Operations Research.",
+    "department": "Mathematics & Statistics",
+    "college": "College of Arts and Sciences",
+    "level": "undergraduate",
+    "attributes": [
+      "GM"
+    ]
+  },
+  "MAS 3105": {
+    "code": "MAS 3105",
+    "subject": "MAS",
+    "number": "3105",
+    "title": "Linear Algebra",
+    "credits": 4,
+    "description": "Sample description for Linear Algebra.",
+    "department": "Mathematics & Statistics",
+    "college": "College of Arts and Sciences",
+    "level": "undergraduate",
+    "attributes": [
+      "GM"
+    ]
+  },
+  "MAS 3203": {
+    "code": "MAS 3203",
+    "subject": "MAS",
+    "number": "3203",
+    "title": "Number Theory",
+    "credits": 3,
+    "description": "Sample description for Number Theory.",
+    "department": "Mathematics & Statistics",
+    "college": "College of Arts and Sciences",
+    "level": "undergraduate",
+    "attributes": [
+      "GM"
+    ]
+  },
+  "MAS 4301": {
+    "code": "MAS 4301",
+    "subject": "MAS",
+    "number": "4301",
+    "title": "Abstract Algebra I",
+    "credits": 4,
+    "description": "Sample description for Abstract Algebra I.",
+    "department": "Mathematics & Statistics",
+    "college": "College of Arts and Sciences",
+    "level": "undergraduate",
+    "attributes": [
+      "GM"
+    ]
+  },
+  "MHF 3202": {
+    "code": "MHF 3202",
+    "subject": "MHF",
+    "number": "3202",
+    "title": "Foundation of Mathematics",
+    "credits": 4,
+    "description": "Sample description for Foundation of Mathematics.",
+    "department": "Mathematics & Statistics",
+    "college": "College of Arts and Sciences",
+    "level": "undergraduate",
+    "attributes": [
+      "GM"
+    ]
+  },
+  "MAA 4211": {
+    "code": "MAA 4211",
+    "subject": "MAA",
+    "number": "4211",
+    "title": "Advanced Calculus I",
+    "credits": 4,
+    "description": "Prerequisite: MAC 2313, MAS 3105, and MHF 3202, each with a grade of C or better.\nSample description for Advanced Calculus I.",
+    "department": "Mathematics & Statistics",
+    "college": "College of Arts and Sciences",
+    "level": "undergraduate",
+    "attributes": [
+      "GM"
+    ]
+  },
+  "MAA 4212": {
+    "code": "MAA 4212",
+    "subject": "MAA",
+    "number": "4212",
+    "title": "Advanced Calculus II",
+    "credits": 3,
+    "description": "Sample description for Advanced Calculus II.",
+    "department": "Mathematics & Statistics",
+    "college": "College of Arts and Sciences",
+    "level": "undergraduate",
+    "attributes": [
+      "GM"
+    ]
+  },
+  "STA 2023": {
+    "code": "STA 2023",
+    "subject": "STA",
+    "number": "2023",
+    "title": "Introductory Statistics",
+    "credits": 3,
+    "description": "Sample description for Introductory Statistics.",
+    "department": "Mathematics & Statistics",
+    "college": "College of Arts and Sciences",
+    "level": "undergraduate",
+    "attributes": [
+      "GM"
+    ]
+  },
+  "STA 3163": {
+    "code": "STA 3163",
+    "subject": "STA",
+    "number": "3163",
+    "title": "Statistical Methods I",
+    "credits": 4,
+    "description": "Sample description for Statistical Methods I.",
+    "department": "Mathematics & Statistics",
+    "college": "College of Arts and Sciences",
+    "level": "undergraduate",
+    "attributes": [
+      "GM"
+    ]
+  },
+  "STA 3164": {
+    "code": "STA 3164",
+    "subject": "STA",
+    "number": "3164",
+    "title": "Statistical Methods II",
+    "credits": 3,
+    "description": "Sample description for Statistical Methods II.",
+    "department": "Mathematics & Statistics",
+    "college": "College of Arts and Sciences",
+    "level": "undergraduate",
+    "attributes": [
+      "GM"
+    ]
+  },
+  "STA 4202": {
+    "code": "STA 4202",
+    "subject": "STA",
+    "number": "4202",
+    "title": "Design of Experiments",
+    "credits": 3,
+    "description": "Sample description for Design of Experiments.",
+    "department": "Mathematics & Statistics",
+    "college": "College of Arts and Sciences",
+    "level": "undergraduate",
+    "attributes": [
+      "GM"
+    ]
+  },
+  "STA 4222": {
+    "code": "STA 4222",
+    "subject": "STA",
+    "number": "4222",
+    "title": "Design of Sample Surveys",
+    "credits": 3,
+    "description": "Sample description for Design of Sample Surveys.",
+    "department": "Mathematics & Statistics",
+    "college": "College of Arts and Sciences",
+    "level": "undergraduate",
+    "attributes": []
+  },
+  "STA 4321": {
+    "code": "STA 4321",
+    "subject": "STA",
+    "number": "4321",
+    "title": "Probability and Statistics",
+    "credits": 4,
+    "description": "Prerequisite: MAC 2312 or approval of the department.\nSample description for Probability and Statistics.",
+    "department": "Mathematics & Statistics",
+    "college": "College of Arts and Sciences",
+    "level": "undergraduate",
+    "attributes": [
+      "GM"
+    ]
+  },
+  "STA 4322": {
+    "code": "STA 4322",
+    "subject": "STA",
+    "number": "4322",
+    "title": "Statistical Theory",
+    "credits": 4,
+    "description": "Prerequisite: MAC 2313 and STA 4321.\nSample description for Statistical Theory.",
+    "department": "Mathematics & Statistics",
+    "college": "College of Arts and Sciences",
+    "level": "undergraduate",
+    "attributes": [
+      "GM"
+    ]
+  },
+  "STA 4502": {
+    "code": "STA 4502",
+    "subject": "STA",
+    "number": "4502",
+    "title": "Nonparametric Methods in Statistics",
+    "credits": 3,
+    "description": "Sample description for Nonparametric Methods in Statistics.",
+    "department": "Mathematics & Statistics",
+    "college": "College of Arts and Sciences",
+    "level": "undergraduate",
+    "attributes": [
+      "GM"
+    ]
+  },
+  "STA 4504": {
+    "code": "STA 4504",
+    "subject": "STA",
+    "number": "4504",
+    "title": "Categorical Data Analysis",
+    "credits": 3,
+    "description": "Sample description for Categorical Data Analysis.",
+    "department": "Mathematics & Statistics",
+    "college": "College of Arts and Sciences",
+    "level": "undergraduate",
+    "attributes": [
+      "GM"
+    ]
+  },
+  "STA 4664": {
+    "code": "STA 4664",
+    "subject": "STA",
+    "number": "4664",
+    "title": "Statistical Quality Control",
+    "credits": 3,
+    "description": "Sample description for Statistical Quality Control.",
+    "department": "Mathematics & Statistics",
+    "college": "College of Arts and Sciences",
+    "level": "undergraduate",
+    "attributes": []
+  },
+  "STA 4853": {
+    "code": "STA 4853",
+    "subject": "STA",
+    "number": "4853",
+    "title": "Statistical Techniques for Time Series and Forecasts",
+    "credits": 3,
+    "description": "Sample description for Statistical Techniques for Time Series and Forecasts.",
+    "department": "Mathematics & Statistics",
+    "college": "College of Arts and Sciences",
+    "level": "undergraduate",
+    "attributes": []
+  },
+  "STA 4906": {
+    "code": "STA 4906",
+    "subject": "STA",
+    "number": "4906",
+    "title": "Directed Individual Studies",
+    "credits": 1,
+    "creditsMax": 3,
+    "description": "Sample description for Directed Individual Studies.",
+    "department": "Mathematics & Statistics",
+    "college": "College of Arts and Sciences",
+    "level": "undergraduate",
+    "attributes": []
+  },
+  "STA 4945": {
+    "code": "STA 4945",
+    "subject": "STA",
+    "number": "4945",
+    "title": "Capstone Experience in Statistics",
+    "credits": 1,
+    "description": "Prerequisite: Senior standing.\nSample description for Capstone Experience in Statistics.",
+    "department": "Mathematics & Statistics",
+    "college": "College of Arts and Sciences",
+    "level": "undergraduate",
+    "attributes": []
+  },
+  "STA 6166": {
+    "code": "STA 6166",
+    "subject": "STA",
+    "number": "6166",
+    "title": "Statistical Methods I",
+    "credits": 3,
+    "description": "Sample description for Statistical Methods I.",
+    "department": "Mathematics & Statistics",
+    "college": "College of Arts and Sciences",
+    "level": "graduate",
+    "attributes": []
+  },
+  "COP 2220": {
+    "code": "COP 2220",
+    "subject": "COP",
+    "number": "2220",
+    "title": "Programming I",
+    "credits": 3,
+    "description": "Sample description for Programming I.",
+    "department": "Computing",
+    "college": "College of Computing, Engineering, and Construction",
+    "level": "undergraduate",
+    "attributes": []
+  },
+  "COP 3045": {
+    "code": "COP 3045",
+    "subject": "COP",
+    "number": "3045",
+    "title": "Introduction to Python Programming",
+    "credits": 3,
+    "description": "Sample description for Introduction to Python Programming.",
+    "department": "Computing",
+    "college": "College of Computing, Engineering, and Construction",
+    "level": "undergraduate",
+    "attributes": []
+  },
+  "COP 3503": {
+    "code": "COP 3503",
+    "subject": "COP",
+    "number": "3503",
+    "title": "Programming II",
+    "credits": 3,
+    "description": "Sample description for Programming II.",
+    "department": "Computing",
+    "college": "College of Computing, Engineering, and Construction",
+    "level": "undergraduate",
+    "attributes": []
+  },
+  "COP 3530": {
+    "code": "COP 3530",
+    "subject": "COP",
+    "number": "3530",
+    "title": "Data Structures",
+    "credits": 3,
+    "description": "Prerequisite: COP 3503 and COT 3100.\nSample description for Data Structures.",
+    "department": "Computing",
+    "college": "College of Computing, Engineering, and Construction",
+    "level": "undergraduate",
+    "attributes": []
+  },
+  "COP 3703": {
+    "code": "COP 3703",
+    "subject": "COP",
+    "number": "3703",
+    "title": "Introduction to Databases",
+    "credits": 3,
+    "description": "Sample description for Introduction to Databases.",
+    "department": "Computing",
+    "college": "College of Computing, Engineering, and Construction",
+    "level": "undergraduate",
+    "attributes": []
+  },
+  "COT 3100": {
+    "code": "COT 3100",
+    "subject": "COT",
+    "number": "3100",
+    "title": "Computational Structures",
+    "credits": 3,
+    "description": "Sample description for Computational Structures.",
+    "department": "Computing",
+    "college": "College of Computing, Engineering, and Construction",
+    "level": "undergraduate",
+    "attributes": []
+  },
+  "ENC 1101": {
+    "code": "ENC 1101",
+    "subject": "ENC",
+    "number": "1101",
+    "title": "Writing for Audience and Purpose",
+    "credits": 3,
+    "description": "Sample description for Writing for Audience and Purpose.",
+    "department": "English and World Languages",
+    "college": "College of Arts and Sciences",
+    "level": "undergraduate",
+    "attributes": [
+      "GW"
+    ]
+  },
+  "ENC 1102": {
+    "code": "ENC 1102",
+    "subject": "ENC",
+    "number": "1102",
+    "title": "Evidence-Based Writing",
+    "credits": 3,
+    "description": "Sample description for Evidence-Based Writing.",
+    "department": "English and World Languages",
+    "college": "College of Arts and Sciences",
+    "level": "undergraduate",
+    "attributes": [
+      "GW"
+    ]
+  },
+  "CHM 2045": {
+    "code": "CHM 2045",
+    "subject": "CHM",
+    "number": "2045",
+    "title": "General Chemistry I",
+    "credits": 3,
+    "description": "Prerequisite: Appropriate placement score. Co-requisite: CHM 2045L.\nSample description for General Chemistry I.",
+    "department": "Chemistry & Biochemistry",
+    "college": "College of Arts and Sciences",
+    "level": "undergraduate",
+    "attributes": []
+  },
+  "CHM 2045L": {
+    "code": "CHM 2045L",
+    "subject": "CHM",
+    "number": "2045L",
+    "title": "General Chemistry I Laboratory",
+    "credits": 1,
+    "description": "Sample description for General Chemistry I Laboratory.",
+    "department": "Chemistry & Biochemistry",
+    "college": "College of Arts and Sciences",
+    "level": "undergraduate",
+    "attributes": []
+  },
+  "ECO 2023": {
+    "code": "ECO 2023",
+    "subject": "ECO",
+    "number": "2023",
+    "title": "Principles of Microeconomics",
+    "credits": 3,
+    "description": "Sample description for Principles of Microeconomics.",
+    "department": "Economics and Geography",
+    "college": "Coggin College of Business",
+    "level": "undergraduate",
+    "attributes": []
+  },
+  "PSY 2012": {
+    "code": "PSY 2012",
+    "subject": "PSY",
+    "number": "2012",
+    "title": "Introduction to Psychology",
+    "credits": 3,
+    "description": "Sample description for Introduction to Psychology.",
+    "department": "Psychological & Brain Sciences",
+    "college": "College of Arts and Sciences",
+    "level": "undergraduate",
+    "attributes": []
+  },
+  "AMH 2020": {
+    "code": "AMH 2020",
+    "subject": "AMH",
+    "number": "2020",
+    "title": "United States History since 1877",
+    "credits": 3,
+    "description": "Sample description for United States History since 1877.",
+    "department": "History",
+    "college": "College of Arts and Sciences",
+    "level": "undergraduate",
+    "attributes": []
+  },
+  "MAC 1105": {
+    "code": "MAC 1105",
+    "subject": "MAC",
+    "number": "1105",
+    "title": "College Algebra",
+    "credits": 3,
+    "description": "Sample description for College Algebra.",
+    "department": "Mathematics & Statistics",
+    "college": "College of Arts and Sciences",
+    "level": "undergraduate",
+    "attributes": [
+      "GM"
+    ]
+  }
+}

@@ -1,0 +1,115 @@
+# Data contracts
+
+Types live in `web/lib/types.ts`; loaders in `web/lib/data.ts`. This page documents the JSON files.
+
+## Overview
+
+- Location: `web/public/data/*.json` (real data) and `web/public/data/sample/*.json` (hand-made fixtures).
+- Sample switch: set `NEXT_PUBLIC_DATA_SOURCE` to `real` or `sample`. Unset means `sample`; any other value throws.
+- Course codes are always `"SUB 1234"` or `"SUB 1234L"`: three capital letters, one space, four digits, optional letter.
+- Term codes are `YYYY10` (spring), `YYYY50` (summer), `YYYY80` (fall), e.g. `202580` is fall 2025.
+- `meta.json` carries `schemaVersion` (currently `1`).
+- `Plan`, `Semester` and `CompletedCourse` are browser-only (local storage); no file is produced for them.
+- Changing a contract: update `types.ts`, this document and the sample fixtures in one PR, and bump `schemaVersion`.
+
+## courses.json
+
+Producer: catalog scraper (#3). Consumers: course search, planner, validators. Shape: object keyed by course code (`CoursesFile`).
+Missing key: the course is not in the catalog.
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `code` | string | Equals the key and `${subject} ${number}` |
+| `subject`, `number` | string | e.g. `"MAA"`, `"4211"` |
+| `title` | string | General-education prefix removed |
+| `credits` | number | Minimum credits |
+| `creditsMax` | number, optional | Only for variable-credit courses |
+| `description` | string | Plain text; `Prerequisite:` / `Co-requisite:` lines kept |
+| `department`, `college` | string | Catalog names |
+| `level` | `"undergraduate"` \| `"graduate"` | |
+| `attributes` | string[] | General-education tags such as `"GM"`, `"GW"` |
+
+Catalog-field mapping:
+
+- `creditHours` `"v. 1-3"` becomes `credits: 1`, `creditsMax: 3`; `"3"` becomes `credits: 3`.
+- The title prefix matching `^\s*\(([A-Z]{1,3})\)\s*-?\s*` is removed and its capture goes into `attributes`.
+- `description` is HTML converted to plain text.
+
+```json
+"STA 4906": { "code": "STA 4906", "subject": "STA", "number": "4906", "title": "Directed Individual Studies",
+  "credits": 1, "creditsMax": 3, "description": "...", "department": "Mathematics & Statistics",
+  "college": "College of Arts and Sciences", "level": "undergraduate", "attributes": [] }
+```
+
+## offerings.json
+
+Producer: schedule scraper. Consumers: planner (term availability), recommendations. Keyed by course code.
+Missing key: not offered in any term of `meta.termsCovered`.
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `terms` | TermCode[] | Ascending; terms with at least one section |
+| `seasons` | `{fall, spring, summer}` | Number of terms per season |
+| `instructorsByTerm` | Record<TermCode, string[]> | Banner display names |
+| `avgFillRate` | number \| null | 0 to 1 |
+
+```json
+"MAA 4211": { "terms": ["202480", "202580"], "seasons": { "fall": 2, "spring": 0, "summer": 0 },
+  "instructorsByTerm": { "202480": ["Example, Ada L."], "202580": ["Example, Ada L."] }, "avgFillRate": 0.8 }
+```
+
+## prereqs.json
+
+Producer: prerequisite parser. Consumers: planner validation. Keyed by course code.
+Missing key: no prerequisites. Trees may reference codes absent from `courses.json`.
+
+`PrereqNode` is one of `{and: PrereqNode[]}`, `{or: PrereqNode[]}`, `{course, minGrade?, coreq?}` (`coreq` true means may be taken concurrently), or `{raw: string}` for text the parser could not interpret.
+
+```json
+"STA 4321": { "or": [{ "course": "MAC 2312" }, { "raw": "approval of the department" }] }
+```
+
+## programs.json
+
+Producer: program scraper. Consumers: degree audit, planner. Shape: array (`ProgramsFile`).
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `id` | string | Unique, e.g. `"COAS-BSASTA"` |
+| `name`, `url` | string | |
+| `type` | `"major"` \| `"minor"` | |
+| `notes` | string[] | e.g. `"A minor is required."` |
+| `sections` | RequirementSection[] | `{name, credits: number \| null, rules}` |
+
+Rules: `{type: "all", courses}` requires every course; `{type: "select", count, courses, label}` requires `count` courses from the list (`count` counts courses, not credits).
+
+```json
+{ "type": "select", "count": 2, "courses": ["STA 4202", "STA 4222", "STA 4502"], "label": "Choose two statistics electives" }
+```
+
+## professors.json
+
+Producer: RateMyProfessors scraper (GraphQL). Consumers: instructor ratings in the planner. Keyed by Banner display name `"Last, First M."`.
+Missing key: no RMP match (the name appears in `meta.parseReport.unmatchedProfessors`).
+
+| Field | Type |
+| --- | --- |
+| `rmpId` | string |
+| `legacyId` | number |
+| `firstName`, `lastName`, `department` | string |
+| `avgRating`, `avgDifficulty`, `wouldTakeAgainPercent` | number \| null |
+| `numRatings` | number (0 means no ratings) |
+
+## meta.json
+
+Producer: the build step that writes the other files. Consumers: app shell, validators.
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `schemaVersion` | `1` | |
+| `sample` | boolean | True for fixtures |
+| `builtAt` | string | ISO 8601 |
+| `catalogYear` | string | e.g. `"2026-2027"` |
+| `termsCovered` | TermCode[] | Terms the offerings data spans |
+| `counts` | object | Entry counts of the five other files |
+| `parseReport` | object | `prereqsParsed`, `prereqsRaw`, `prereqParseRate`, `unmatchedProfessors`, `ambiguousProfessors`, `failedPrograms: {url, reason}[]` |
