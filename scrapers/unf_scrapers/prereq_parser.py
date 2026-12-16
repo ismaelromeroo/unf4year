@@ -30,13 +30,19 @@ _LABEL_RE = re.compile(
     r"(?P<label>pre-?requisites?/co-?requisites?|pre-?requisites?|co-?requisites?)\s*:"
 )
 _LEADING_FILLER_RE = re.compile(
-    r"(?i)^(?:students\s+must\s+(?:have\s+)?complete[d]?\s+|one\s+of\s+)+"
+    r"(?i)^(?:students\s+must\s+(?:have\s+)?complete[d]?\s+)+"
 )
+_ONE_OF_RE = re.compile(r"(?i)^one\s+of\s+")
 _FILLER_RE = re.compile(r"(?i)\b(?:(?:(?:successful|satisfactory)\s+)?completion\s+of|either|both)\s+")
 _BANNER_OPENING_RE = re.compile(rf"^Prior to taking {_CODE},\s*students must (?:have )?complete(?:d)?\s*")
 _COURSE_NAME_RE = re.compile(r"(?:[A-Z][\w&'/-]*|[0-9]+)(?:\s+(?:[A-Z][\w&'/-]*|[0-9]+|of|to|in|for|the))*")
-_SENTENCE_END_RE = re.compile(r"(?<!\bSr)(?<!\bJr)(?<!\bDr)(?<!\be\.g)(?<!\bi\.e)(?<!\betc)\.(?=\s+[A-Z])")
-_SENTENCE_END_BEFORE_RE = re.compile(r"[.!?]\s+$")
+_ABBREVIATIONS = ("Sr", "Jr", "Dr", "Mr", "Ms", "Mrs", "Prof", "Dept", "No", "St", "Mt", "U\\.S", "Ph\\.D", "e\\.g", "i\\.e")
+# A period ends a sentence when a capital follows, unless it closes an abbreviation. "etc." is the
+# exception: it ends the sentence only when a course code follows.
+_SENTENCE_END_RE = re.compile(
+    "(?:" + "".join(rf"(?<!\b{a})" for a in _ABBREVIATIONS) + r"(?<!\betc)\.(?=\s+[A-Z])"
+    rf"|(?<=\betc)\.(?=\s+{_CODE}))"
+)
 _MAX_PAREN_DEPTH = 50
 _PERMISSION_RE = re.compile(r"(?i)permission|consent|approval")
 
@@ -120,11 +126,15 @@ def _first_sentence(text: str) -> str:
     """Return ``text`` up to the first sentence end outside parentheses.
 
     Only the first sentence is kept on purpose: later sentences in a catalog line are description
-    prose (on the 2026-2027 catalog none continues the prerequisite). Abbreviations such as
-    ``Sr.``, ``Jr.``, ``Dr.``, ``e.g.``, ``i.e.`` and ``etc.`` do not end a sentence.
+    prose (on the 2026-2027 catalog none continues the prerequisite). Common abbreviations
+    (``Sr.``, ``Dr.``, ``Dept.``, ``U.S.``, ``Ph.D.``, ``e.g.`` ...) do not end a sentence and ``etc.``
+    does only before a course code. Unbalanced parentheses are ignored rather than swallowing the line.
     """
+    balanced = text.count("(") == text.count(")")
     depth, scanned = 0, 0
     for match in _SENTENCE_END_RE.finditer(text):
+        if not balanced:
+            return text[: match.start()]
         depth += text.count("(", scanned, match.start()) - text.count(")", scanned, match.start())
         scanned = match.start()
         if depth <= 0:
@@ -132,17 +142,28 @@ def _first_sentence(text: str) -> str:
     return text
 
 
+def _opens_sentence(line: str, start: int) -> bool:
+    """Return True when only whitespace, or whitespace after ``.``/``!``/``?``, precedes ``start``."""
+    end = start
+    while end > 0 and line[end - 1].isspace():
+        end -= 1
+    return end == 0 or (end < start and line[end - 1] in ".!?")
+
+
 def _line_labels(line: str) -> list[re.Match[str]]:
     """Find the labels of a line: all of them when it starts with one, else those opening a sentence."""
     labels = list(_LABEL_RE.finditer(line))
-    if labels and labels[0].start() == 0:
+    if labels and not line[: labels[0].start()].strip():
         return labels
-    return [m for m in labels if _SENTENCE_END_BEFORE_RE.search(line, 0, m.start())]
+    return [m for m in labels if _opens_sentence(line, m.start())]
 
 
 def extract_catalog_text(description: str) -> PrereqText:
-    """Find the first prerequisite and corequisite sentences in a catalog description."""
-    found: dict[str, str] = {}
+    """Find the prerequisite and corequisite sentences of a catalog description.
+
+    Repeated lines of the same kind are joined with ``; `` (a conjunction).
+    """
+    found: dict[str, list[str]] = {"prerequisite": [], "corequisite": []}
     for line in description.splitlines():
         labels = _line_labels(line)
         if not labels:
@@ -152,9 +173,9 @@ def extract_catalog_text(description: str) -> PrereqText:
             content = _first_sentence(line[match.end() : end].strip()).strip(" .")
             label = match.group("label").lower()
             field = "corequisite" if label.startswith("co") or "/" in label else "prerequisite"
-            if content and not match.group("recommended"):
-                found.setdefault(field, content)
-    return PrereqText(found.get("prerequisite"), found.get("corequisite"))
+            if content and not match.group("recommended") and content not in found[field]:
+                found[field].append(content)
+    return PrereqText("; ".join(found["prerequisite"]) or None, "; ".join(found["corequisite"]) or None)
 
 
 def extract_banner_text(banner_html: str) -> str | None:
@@ -274,8 +295,9 @@ def _annotate(node: PrereqNode, min_grade: str | None = None, coreq: bool = Fals
 class _Parser:
     """Recursive-descent parser over tokens: expr, part, segment, or-term, atom."""
 
-    def __init__(self, tokens: list[_Token]) -> None:
+    def __init__(self, tokens: list[_Token], bare_list_kind: str = "and") -> None:
         self.tokens = tokens
+        self.bare_list_kind = bare_list_kind
         self.position = 0
         self.depth = 0
 
@@ -314,7 +336,11 @@ class _Parser:
         return parts[0] if len(parts) == 1 else {"and": parts}
 
     def _part(self) -> PrereqNode:
-        """Comma-separated segments joined by the word that starts the last segment."""
+        """Comma-separated segments joined by the word that starts the last segment.
+
+        Without a joiner word the list is an ``and`` (an ``or`` after "one of"). Pinned behavior:
+        "A, or B and C" is ``or[A, and[B, C]]`` and "A, B, or C and D" is ``or[A, B, and[C, D]]``.
+        """
         segments = [self._segment()]
         operators: list[str | None] = []
         while self._accept("comma"):
@@ -326,7 +352,7 @@ class _Parser:
         joiner = operators[-1]
         if not all(op is None for op in operators[:-1]) and any(op != joiner for op in operators[:-1]):
             raise _ParseError("mixed list operators")
-        kind = joiner or "and"
+        kind = joiner or self.bare_list_kind
         checked = segments if joiner is None else segments[:-1] if len(segments) >= 3 else []
         if any(s.kind not in (None, kind) for s in checked):
             raise _ParseError("ambiguous comma list")
@@ -379,12 +405,16 @@ class _Parser:
         raise _ParseError(f"unexpected {token.kind}")
 
     def _suffixes(self, node: PrereqNode) -> PrereqNode:
-        """Apply any grade or concurrent marker that follows ``node``."""
+        """Apply the grade and concurrent marker that follow ``node``; a repeated kind is an error."""
+        markers: dict[str, _Token] = {}
         while (marker := self._accept("grade", "conc")) is not None:
-            if "raw" in node:
-                raise _ParseError("grade or concurrency on text")
-            node = _annotate(node, marker.value if marker.kind == "grade" else None, marker.kind == "conc")
-        return node
+            if "raw" in node or marker.kind in markers:
+                raise _ParseError("grade or concurrency misplaced")
+            markers[marker.kind] = marker
+        if not markers:
+            return node
+        grade = markers.get("grade")
+        return _annotate(node, grade.value if grade else None, "conc" in markers)
 
 
 def _is_permission(node: PrereqNode) -> bool:
@@ -397,9 +427,12 @@ def _normalize(node: PrereqNode) -> PrereqNode:
     for kind in ("and", "or"):
         if kind in node:
             children: list[PrereqNode] = []
+            seen: set[str] = set()
             for child in map(_normalize, node[kind]):
                 for item in child[kind] if kind in child else [child]:
-                    if item not in children:
+                    key = json.dumps(item, sort_keys=True)
+                    if key not in seen:
+                        seen.add(key)
                         children.append(item)
             return children[0] if len(children) == 1 else {kind: children}
     if "raw" in node:
@@ -434,11 +467,12 @@ def parse_prereq(text: str, *, coreq: bool = False) -> PrereqNode:
     Never raises. Only empty or whitespace-only input yields an empty ``raw`` (callers skip those).
     """
     cleaned = clean_text(text) or text.strip()
-    tokens = _fold_text(_drop_course_names(_tokenize(cleaned)))
+    one_of = _ONE_OF_RE.match(cleaned) is not None
+    tokens = _fold_text(_drop_course_names(_tokenize(_ONE_OF_RE.sub("", cleaned))))
     tokens, concurrent = _take_trailing(tokens, "conc")
     tokens, grade = _take_trailing(tokens, "grade")
     try:
-        tree = _Parser(tokens).parse()
+        tree = _Parser(tokens, "or" if one_of else "and").parse()
     except (_ParseError, RecursionError):
         return {"raw": cleaned}
     tree = _normalize(_annotate(tree, grade, coreq or concurrent is not None))
@@ -446,13 +480,13 @@ def parse_prereq(text: str, *, coreq: bool = False) -> PrereqNode:
 
 
 def build_prereqs(
-    descriptions: Mapping[str, str], banner_html: Mapping[str, str] | None = None
+    descriptions: Mapping[str, str | None], banner_html: Mapping[str, str | None] | None = None
 ) -> dict[str, PrereqNode]:
     """Build ``prereqs.json`` content: Banner text wins, corequisites come from the catalog line."""
     prereqs: dict[str, PrereqNode] = {}
     for code in sorted(descriptions):
-        catalog = extract_catalog_text(descriptions[code])
-        banner = extract_banner_text(banner_html[code]) if banner_html and code in banner_html else None
+        catalog = extract_catalog_text(descriptions[code] or "")
+        banner = extract_banner_text(banner_html.get(code) or "") if banner_html else None
         trees = []
         if banner or catalog.prerequisite:
             trees.append(parse_prereq(banner or catalog.prerequisite or ""))
@@ -488,7 +522,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     courses = json.loads(args.courses.read_text(encoding="utf-8"))
     banner = json.loads(args.banner.read_text(encoding="utf-8")) if args.banner else None
-    prereqs = build_prereqs({code: course["description"] for code, course in courses.items()}, banner)
+    prereqs = build_prereqs({code: (course or {}).get("description") for code, course in courses.items()}, banner)
     write_json(args.out, prereqs)
     report = parse_report(prereqs)
     print(

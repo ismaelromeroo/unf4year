@@ -31,6 +31,7 @@ CODE_IN_TEXT_RE = re.compile(r"\b[A-Z]{3}\s?-?[0-9]{4}[A-Z]?\b")
 
 
 def course(code: str, min_grade: str | None = None, coreq: bool = False) -> dict[str, Any]:
+    """Expected course node."""
     node: dict[str, Any] = {"course": code}
     if min_grade:
         node["minGrade"] = min_grade
@@ -40,6 +41,7 @@ def course(code: str, min_grade: str | None = None, coreq: bool = False) -> dict
 
 
 def raw(text: str) -> dict[str, str]:
+    """Expected raw node."""
     return {"raw": text}
 
 
@@ -339,7 +341,10 @@ def test_pathological_inputs_finish_quickly() -> None:
     assert parse_prereq("MAC 2311 " + "I " * 5000 + "x")
     assert parse_prereq("(" * 2000) == raw("(" * 2000)
     assert parse_prereq("(" * 2000 + "MAC 2311" + ")" * 2000)["raw"]
-    assert extract_catalog_text("Prerequisite: " + "a." * 50000).prerequisite
+    assert extract_catalog_text("Prerequisite: " + "a. A. " * 20000).prerequisite
+    assert extract_catalog_text("x. " + "prerequisite: " * 20000).prerequisite is not None
+    markers = "(MAC 2311) " + "(concurrent) " * 5000
+    assert set(parse_prereq("MAC 2311 " + "".join(f"or (CHM {n:04d})" for n in range(1000, 4000)) + markers)) == {"raw"}
     assert parse_prereq("." * 100000) == raw("." * 100000)
     assert time.perf_counter() - started < 5
 
@@ -378,21 +383,33 @@ def test_parse_prereq_never_raises_on_random_text() -> None:
                 list(walk(parse_prereq(text)))
 
 
-def walk(node: dict[str, Any]) -> Iterator[dict[str, Any]]:
-    """Yield every leaf, asserting each node has exactly one valid PrereqNode shape."""
-    keys = set(node)
-    if keys in ({"and"}, {"or"}):
-        (kind,) = keys
-        assert isinstance(node[kind], list) and len(node[kind]) >= 2
-        for child in node[kind]:
-            yield from walk(child)
-        return
-    if "course" in node:
-        assert keys <= {"course", "minGrade", "coreq"}
-        assert course_code.normalize(node["course"]) == node["course"]
-    else:
-        assert keys == {"raw"} and isinstance(node["raw"], str) and node["raw"]
-    yield node
+LABEL_IN_LINE_RE = re.compile(
+    r"(?i)(?P<recommended>recommended\s+)?(?:pre-?requisites?/co-?requisites?|pre-?requisites?|co-?requisites?)\s*:"
+)
+# Codes mentioned in later (description prose) sentences of a prerequisite line, which are
+# deliberately not part of the prerequisite.
+PROSE_CODE_ALLOWLIST = {
+    "CHM 2211": "later sentence: 'Natural Science majors must co-enroll in CHM 2211L'",
+    "HSC 4800": "later sentence: 'HSC3713 must be taken before or with HSC4800'",
+    "MAC 1114": "later prose sentences mention MAC 1147",
+    "MAC 2241": "later prose sentences mention MAC 2233 and MAC 2311",
+    "SPM 4705": "later sentence: 'Sport management majors are required to complete SPM4703'",
+}
+
+
+def codes_in(text: str) -> set[str]:
+    """Normalized course codes in ``text``, expanding ``CHM 1025/1025L`` pairs."""
+    expanded = re.sub(r"\b([A-Z]{3})\s?([0-9]{4}[A-Z]?)/([0-9]{4}[A-Z]?)", r"\1 \2 \1 \3", text)
+    return {course_code.normalize(m.group()) for m in CODE_IN_TEXT_RE.finditer(expanded)}
+
+
+def label_segments(description: str) -> Iterator[str]:
+    """Yield the raw text after each non-recommended label, up to the next label on its line."""
+    for line in description.splitlines():
+        matches = list(LABEL_IN_LINE_RE.finditer(line))
+        for match, following in zip(matches, [*matches[1:], None]):
+            if not match.group("recommended"):
+                yield line[match.end() : following.start() if following else len(line)]
 
 
 def test_whole_catalog_parses_without_losing_codes() -> None:
@@ -407,14 +424,74 @@ def test_whole_catalog_parses_without_losing_codes() -> None:
     }
     assert set(prereqs) == expected_keys
     assert len(prereqs) > 1000
+    lost: dict[str, set[str]] = {}
     for code, tree in prereqs.items():
         leaves = list(walk(tree))
         in_tree = {leaf["course"] for leaf in leaves if "course" in leaf}
         for leaf in leaves:
-            in_tree |= {course_code.normalize(m.group()) for m in CODE_IN_TEXT_RE.finditer(leaf.get("raw", ""))}
-        text = extract_catalog_text(descriptions[code])
-        for sentence in (text.prerequisite, text.corequisite):
-            expanded = re.sub(r"\b([A-Z]{3})\s?([0-9]{4}[A-Z]?)/([0-9]{4}[A-Z]?)", r"\1 \2 \1 \3", sentence or "")
-            mentioned = {course_code.normalize(m.group()) for m in CODE_IN_TEXT_RE.finditer(expanded)}
-            assert mentioned <= in_tree, (code, mentioned - in_tree)
+            in_tree |= codes_in(leaf.get("raw", ""))
+        mentioned = set().union(*(codes_in(segment) for segment in label_segments(descriptions[code])))
+        if mentioned - in_tree:
+            lost[code] = mentioned - in_tree
+    assert set(lost) <= set(PROSE_CODE_ALLOWLIST), lost
     assert parse_report(prereqs)["prereqParseRate"] >= PARSE_RATE_FLOOR
+
+
+def test_one_of_means_or_and_both_stays_and() -> None:
+    assert parse_prereq("One of MAC 2311, MAC 2312") == {"or": [course("MAC 2311"), course("MAC 2312")]}
+    assert parse_prereq("Both MAC 2311, MAC 2312") == {"and": [course("MAC 2311"), course("MAC 2312")]}
+    assert parse_prereq("One of MAC 2311, MAC 2312, and MAC 2313")["and"]
+
+
+def test_pinned_comma_operator_precedence() -> None:
+    # The joiner of the last comma decides; an inner conjunction of the other kind in the last
+    # segment is its own group.
+    assert parse_prereq("MAC 2311, or MAC 2312 and MAC 2313") == {
+        "or": [course("MAC 2311"), {"and": [course("MAC 2312"), course("MAC 2313")]}]
+    }
+    assert parse_prereq("MAC 2311, MAC 2312, or MAC 2313 and MAC 2314") == {
+        "or": [course("MAC 2311"), course("MAC 2312"), {"and": [course("MAC 2313"), course("MAC 2314")]}]
+    }
+
+
+def test_more_abbreviations_and_unbalanced_parenthesis() -> None:
+    assert extract_catalog_text("Prerequisite: Dept. Approval or MAC 2311. More.").prerequisite == (
+        "Dept. Approval or MAC 2311"
+    )
+    assert extract_catalog_text("Prerequisite: U.S. History and Ph.D. Standing. More.").prerequisite == (
+        "U.S. History and Ph.D. Standing"
+    )
+    assert extract_catalog_text("Prerequisite: MAC 2311 etc. CHM 2045. More.").prerequisite == "MAC 2311 etc"
+    assert extract_catalog_text("Prerequisite: MAC 2311 (see advisor. More text").prerequisite == (
+        "MAC 2311 (see advisor"
+    )
+
+
+def test_label_with_leading_whitespace_and_repeated_lines() -> None:
+    assert extract_catalog_text("  Prerequisite: MAC 2311") == PrereqText("MAC 2311", None)
+    assert extract_catalog_text("Prerequisite: MAC 2311\nPrerequisite: MAC 2312") == PrereqText(
+        "MAC 2311; MAC 2312", None
+    )
+
+
+def test_missing_or_none_values_are_skipped(tmp_path: Path) -> None:
+    assert build_prereqs({"AAA 1000": None, "BBB 1000": "Prerequisite: AAA 1000"}, {"BBB 1000": None}) == {
+        "BBB 1000": course("AAA 1000")
+    }
+    courses_path, out_path = tmp_path / "c.json", tmp_path / "p.json"
+    courses_path.write_text(json.dumps({"AAA 1000": {}, "BBB 1000": None, "CCC 1000": {"description": None}}))
+    assert main(["--courses", str(courses_path), "--out", str(out_path)]) == 0
+    assert json.loads(out_path.read_text(encoding="utf-8")) == {}
+
+
+def test_other_entry_points_never_raise_on_random_text() -> None:
+    generator = random.Random(11)
+    alphabet = string.printable + "\u0661\u00e9\u201c\ufffd\u4e2d\u2028"
+    pieces = ["Prerequisite:", "Co-requisite:", "\n", "MAC 2311", "(", ")", "<p>", "</p>", "Prior to taking MAC 2311,", ". "]
+    for _ in range(1500):
+        text = "".join(generator.choice(alphabet + "".join(pieces)) if generator.random() < 0.7 else generator.choice(pieces) for _ in range(generator.randint(0, 60)))
+        extract_catalog_text(text)
+        extract_banner_text(text)
+        result = build_prereqs({"AAA 1000": text}, {"AAA 1000": text})
+        for tree in result.values():
+            list(walk(tree))
