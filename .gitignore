@@ -1,0 +1,21 @@
+# Node / Next.js
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
+.vercel/
+
+# Python
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+
+# Scraper cache and private fixtures (real transcripts)
+scrapers/.cache/
+scrapers/tests/fixtures/private/
+
+# Env / OS
+.env*
+.DS_Store
