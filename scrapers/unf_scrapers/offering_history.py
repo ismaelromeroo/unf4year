@@ -1,6 +1,13 @@
-"""Aggregate Banner sections into per-course offering history (seasons, instructors, fill rate)."""
+"""Aggregate Banner sections into per-course offering history (seasons, instructors, fill rate).
+
+``avgFillRate`` pools enrollment over capacity (sum of ``enrollment`` / sum of ``maximumEnrollment``)
+across a course's sections in finished (View Only) terms only, capped at 1.0 and rounded to 2 decimals.
+It is null when no finished term has capacity. Responses are cached forever, so an unfinished term
+stays stale until ``scrapers/.cache`` is deleted.
+"""
 
 import argparse
+import logging
 from collections import defaultdict
 from collections.abc import Collection, Iterable, Sequence
 from contextlib import closing
@@ -9,12 +16,13 @@ from pathlib import Path
 from typing import Any
 
 from unf_scrapers import course_code
-from unf_scrapers.banner_source import Section, Term, fetch_term_sections, fetch_terms, recent_terms
+from unf_scrapers.banner_source import SEASONS, Section, Term, fetch_term_sections, fetch_terms, recent_terms
 from unf_scrapers.http_client import HttpClient
 from unf_scrapers.json_output import DATA_DIR, write_json
 
-SEASONS = {"10": "spring", "50": "summer", "80": "fall"}
 DEFAULT_TERM_COUNT = 12
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -86,11 +94,16 @@ def fetch_offerings(client: HttpClient, term_count: int = DEFAULT_TERM_COUNT) ->
     terms = recent_terms(fetch_terms(client), term_count)
     sections = [section for term in terms for section in fetch_term_sections(client, term.code)]
     finished = {term.code for term in terms if term.view_only}
+    if not finished:
+        logger.warning("No finished (View Only) term in range: avgFillRate will be null everywhere")
     return terms, aggregate(sections, finished)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Write ``offerings.json`` (an object keyed by course code) and print counts."""
+    """Write ``offerings.json`` (an object keyed by course code) and print counts.
+
+    Responses are cached forever: delete ``scrapers/.cache`` to refresh unfinished terms.
+    """
     parser = argparse.ArgumentParser(description="Build course offering history from Banner.")
     parser.add_argument("--out", type=Path, default=DATA_DIR / "offerings.json")
     parser.add_argument("--terms", type=int, default=DEFAULT_TERM_COUNT)

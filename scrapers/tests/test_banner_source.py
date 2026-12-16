@@ -63,9 +63,9 @@ def test_recent_terms_are_standard_newest_and_ascending() -> None:
 @pytest.mark.parametrize(
     ("raw", "expected"),
     [
-        ("Franco, Jose A. (", "Franco, Jose A."),
-        ("Burns, Samantha Sam) ", "Burns, Samantha"),
-        ("Bui-Lally, Ngoc Thanh Tuyen Tuyen) ", "Bui-Lally, Ngoc Thanh Tuyen"),
+        ("Doe, Jane A. (", "Doe, Jane A."),
+        ("Roe, Richard Rick) ", "Roe, Richard"),
+        ("Poe, Anna Marie Mari) ", "Poe, Anna Marie"),
         ("Doe, Jane (Janie)", "Doe, Jane"),
         ("  Example,   Ada L. ", "Example, Ada L."),
         ("Example, Ada L.", "Example, Ada L."),
@@ -86,11 +86,11 @@ def test_parse_section_keeps_lab_suffix_letter() -> None:
 
 def test_parse_section_primary_first_deduped_and_cleaned() -> None:
     faculty = [
-        {"displayName": "Burns, Samantha Sam) ", "primaryIndicator": False},
+        {"displayName": "Roe, Richard Rick) ", "primaryIndicator": False},
         {"displayName": "Example, Ada L.", "primaryIndicator": True},
-        {"displayName": "Burns, Samantha (", "primaryIndicator": False},
+        {"displayName": "Roe, Richard (", "primaryIndicator": False},
     ]
-    assert parse_section(raw_row(faculty=faculty)).instructors == ("Example, Ada L.", "Burns, Samantha")
+    assert parse_section(raw_row(faculty=faculty)).instructors == ("Example, Ada L.", "Roe, Richard")
 
 
 def test_parse_section_without_faculty() -> None:

@@ -1,4 +1,5 @@
 import json
+import logging
 from pathlib import Path
 
 import pytest
@@ -94,3 +95,9 @@ def test_main_writes_keyed_json(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
     assert data["MAA 4211"]["terms"] == ["202480", "202580"]
     assert data["MAA 4211"]["seasons"] == {"fall": 2, "spring": 0, "summer": 0}
     assert "terms into" in capsys.readouterr().out
+
+
+def test_warns_when_no_term_is_finished(caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.WARNING):
+        fetch_offerings(build_client(BannerServer()), term_count=1)
+    assert any("No finished" in record.getMessage() for record in caplog.records)

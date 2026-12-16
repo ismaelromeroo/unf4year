@@ -16,7 +16,8 @@ SECTION_PREREQS_URL = f"{BANNER_BASE_URL}/searchResults/getSectionPrerequisites"
 PAGE_SIZE = 500
 TERMS_PAGE_SIZE = 200
 
-TERM_CODE_RE = re.compile(r"^\d{4}(10|50|80)$")
+SEASONS = {"10": "spring", "50": "summer", "80": "fall"}
+TERM_CODE_RE = re.compile(rf"^\d{{4}}({'|'.join(SEASONS)})$")
 VIEW_ONLY_SUFFIX = " (View Only)"
 PREFERRED_NAME_TAIL_RE = re.compile(r"\s*(?:\([^()]*\)?|[^\s()]*\))$")
 
@@ -74,8 +75,8 @@ def recent_terms(terms: list[Term], count: int = 12) -> list[Term]:
 def clean_display_name(raw: str) -> str:
     """Tidy a Banner instructor name, dropping the mangled preferred-name fragment at its end.
 
-    ``"Franco, Jose A. ("`` becomes ``"Franco, Jose A."`` and ``"Burns, Samantha Sam) "``
-    becomes ``"Burns, Samantha"``.
+    ``"Doe, Jane A. ("`` becomes ``"Doe, Jane A."`` and ``"Roe, Richard Rick) "``
+    becomes ``"Roe, Richard"``.
     """
     name = " ".join(raw.split())
     return PREFERRED_NAME_TAIL_RE.sub("", name)
@@ -124,7 +125,10 @@ def select_term(term: str, session: ClientSession) -> None:
 
 
 def fetch_term_sections(client: HttpClient, term: str, page_size: int = PAGE_SIZE) -> list[Section]:
-    """Fetch every section of ``term`` in a fresh cookie session, skipping bad or duplicate rows."""
+    """Fetch every section of ``term`` in a fresh cookie session, skipping bad or duplicate rows.
+
+    Responses are cached forever, so an unfinished term stays stale until ``scrapers/.cache`` is cleared.
+    """
     sections: dict[str, Section] = {}
     total = 0
     offset = 0
@@ -148,7 +152,8 @@ def fetch_term_sections(client: HttpClient, term: str, page_size: int = PAGE_SIZ
                 try:
                     section = parse_section(raw)
                 except (KeyError, ValueError, TypeError, AttributeError) as error:
-                    logger.warning("Skipping %s CRN %s: %s", term, raw.get("courseReferenceNumber"), error)
+                    crn = raw.get("courseReferenceNumber") if isinstance(raw, dict) else None
+                    logger.warning("Skipping %s CRN %s: %s", term, crn, error)
                     continue
                 sections.setdefault(section.crn, section)
             offset += page_size
