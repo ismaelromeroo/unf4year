@@ -27,7 +27,7 @@ const MAX_PDF_BYTES = 5 * 1024 * 1024;
 const MAX_ATTACHMENT_BYTES = 32 * 1024;
 const MAX_NAME_TREE_DEPTH = 8;
 const MAX_NAME_TREE_NODES = 256;
-const MAX_FILE_SPECS = 64;
+const MAX_ENTRIES_PER_NODE = 128;
 
 const PAGE_WIDTH = 612;
 const PAGE_HEIGHT = 792;
@@ -416,85 +416,68 @@ export async function exportPlanPdf(
   return new Blob([bytes as BlobPart], { type: "application/pdf" });
 }
 
-/** Looks up a value of one type, treating a missing or wrongly typed entry as absent. */
-function lookupOrUndefined<T>(read: () => T | undefined): T | undefined {
-  try {
-    return read();
-  } catch {
-    return undefined;
-  }
-}
-
 function fileSpecName(lib: PdfLib, spec: PDFDict): string | undefined {
-  return lookupOrUndefined(() =>
-    spec.context
-      .lookupMaybe(
-        spec.get(lib.PDFName.of("UF")) ?? spec.get(lib.PDFName.of("F")),
-        lib.PDFString,
-        lib.PDFHexString,
-      )
-      ?.decodeText(),
+  const name = spec.context.lookup(
+    spec.get(lib.PDFName.of("UF")) ?? spec.get(lib.PDFName.of("F")),
   );
+  const isString =
+    name instanceof lib.PDFString || name instanceof lib.PDFHexString;
+  return isString ? name.decodeText() : undefined;
 }
 
-/** File specs listed in the `Names` array of a name tree node; bad entries are skipped. */
-function leafFileSpecs(lib: PdfLib, node: PDFDict): PDFDict[] {
-  const names = lookupOrUndefined(() =>
-    node.lookupMaybe(lib.PDFName.of("Names"), lib.PDFArray),
-  );
-  const specs: PDFDict[] = [];
-  for (let i = 1; names && i < names.size(); i += 2) {
-    const spec = lookupOrUndefined(() =>
-      node.context.lookupMaybe(names.get(i), lib.PDFDict),
-    );
-    if (spec) specs.push(spec);
+/** The file spec of our attachment among the `Names` pairs of one node, if listed. */
+function attachmentSpecIn(lib: PdfLib, node: PDFDict): PDFDict | undefined {
+  const names = node.context.lookup(node.get(lib.PDFName.of("Names")));
+  if (!(names instanceof lib.PDFArray)) return undefined;
+  const end = Math.min(names.size(), MAX_ENTRIES_PER_NODE);
+  for (let i = 1; i < end; i += 2) {
+    const spec = node.context.lookup(names.get(i));
+    if (
+      spec instanceof lib.PDFDict &&
+      fileSpecName(lib, spec) === ATTACHMENT_NAME
+    )
+      return spec;
   }
-  return specs;
+  return undefined;
 }
 
-/** Child nodes of a name tree node; bad entries are skipped. */
+/** Child nodes of a name tree node; non-dictionary entries are skipped. */
 function childNodes(lib: PdfLib, node: PDFDict): PDFDict[] {
-  const kids = lookupOrUndefined(() =>
-    node.lookupMaybe(lib.PDFName.of("Kids"), lib.PDFArray),
-  );
+  const kids = node.context.lookup(node.get(lib.PDFName.of("Kids")));
+  if (!(kids instanceof lib.PDFArray)) return [];
   const children: PDFDict[] = [];
-  for (
-    let i = 0;
-    kids && i < Math.min(kids.size(), MAX_NAME_TREE_NODES);
-    i += 1
-  ) {
-    const kid = lookupOrUndefined(() =>
-      node.context.lookupMaybe(kids.get(i), lib.PDFDict),
-    );
-    if (kid) children.push(kid);
+  for (let i = 0; i < Math.min(kids.size(), MAX_ENTRIES_PER_NODE); i += 1) {
+    const kid = node.context.lookup(kids.get(i));
+    if (kid instanceof lib.PDFDict) children.push(kid);
   }
   return children;
 }
 
 /**
- * Collects file specs of a name tree. Each node is visited once, and node count,
- * depth and spec count are all capped, so cyclic or fan-out trees stay cheap.
+ * Finds our attachment's file spec in a name tree. Each node is visited once and node
+ * count, depth and entries per node are capped, so cyclic or fan-out trees stay cheap.
+ * Only a matching spec is kept, so unrelated entries cannot crowd the attachment out.
  */
-function collectFileSpecs(lib: PdfLib, root: PDFDict): PDFDict[] {
-  const specs: PDFDict[] = [];
+function findAttachmentSpec(lib: PdfLib, root: PDFDict): PDFDict | undefined {
   const visited = new Set<PDFDict>();
   const pending = [{ node: root, depth: 0 }];
   for (let next = pending.pop(); next; next = pending.pop()) {
     if (visited.has(next.node)) continue;
-    if (visited.size >= MAX_NAME_TREE_NODES || specs.length >= MAX_FILE_SPECS)
-      break;
+    if (visited.size >= MAX_NAME_TREE_NODES) return undefined;
     visited.add(next.node);
-    specs.push(...leafFileSpecs(lib, next.node));
+    const spec = attachmentSpecIn(lib, next.node);
+    if (spec) return spec;
     if (next.depth < MAX_NAME_TREE_DEPTH) {
+      const { depth } = next;
       pending.push(
         ...childNodes(lib, next.node).map((node) => ({
           node,
-          depth: next.depth + 1,
+          depth: depth + 1,
         })),
       );
     }
   }
-  return specs.slice(0, MAX_FILE_SPECS);
+  return undefined;
 }
 
 function readAttachedPlan(
@@ -504,13 +487,10 @@ function readAttachedPlan(
   const names = doc.catalog.lookupMaybe(lib.PDFName.of("Names"), lib.PDFDict);
   const tree = names?.lookupMaybe(lib.PDFName.of("EmbeddedFiles"), lib.PDFDict);
   if (!tree) return null;
-  const spec = collectFileSpecs(lib, tree).find(
-    (s) => fileSpecName(lib, s) === ATTACHMENT_NAME,
-  );
-  const embedded = lookupOrUndefined(() =>
-    spec?.lookupMaybe(lib.PDFName.of("EF"), lib.PDFDict),
-  );
-  const stream = embedded?.context.lookup(embedded.get(lib.PDFName.of("F")));
+  const spec = findAttachmentSpec(lib, tree);
+  const embedded = spec?.context.lookup(spec.get(lib.PDFName.of("EF")));
+  if (!(embedded instanceof lib.PDFDict)) return null;
+  const stream = embedded.context.lookup(embedded.get(lib.PDFName.of("F")));
   if (!(stream instanceof lib.PDFRawStream)) return null;
   if (stream.getContentsSize() > MAX_ATTACHMENT_BYTES)
     return importFailure("tooLarge");

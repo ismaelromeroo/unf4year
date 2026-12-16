@@ -126,5 +126,5 @@ Browser-only formats written by `web/lib/planCodec.ts` and `web/lib/planPdf.ts`;
 - **Share URL:** `<origin>/plan#plan=<version>.<payload>`. The payload is `lz-string` `compressToEncodedURIComponent(JSON.stringify(plan))`. The version sits outside the compressed part so it can be checked first.
 - **JSON file:** `{ "format": "unf4year-plan", "version": 1, "exportedAt": ISO 8601, "catalogYear"?: string, "plan": Plan }`. `catalogYear` is informational only.
 - **PDF:** the JSON file is attached as `unf4year-plan.json`; the `#plan=...` fragment is also stored in the Info key `UNF4YearPlan`. The share URL is printed on the page as a last resort.
-- **Limits (all paths):** hash at most 20,000 characters (a maximum-size plan is about 11,000), JSON at most 256 KB, at most 40 semesters, 15 courses per semester, 300 completed courses and 10 programs, strings at most 64 characters, course codes `AAA 1234` with an optional trailing letter.
+- **Limits (all paths):** hash at most 14,000 characters (a maximum-size plan is about 11,000), JSON at most 256 KB, at most 40 semesters, 15 courses per semester, 300 completed courses and 10 programs, strings at most 64 characters, course codes `AAA 1234` with an optional trailing letter.
 - **Errors:** importers return `{ ok: false, error: { reason, message } }` and never throw; `message` is ready to show to the user.

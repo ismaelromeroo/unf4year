@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFString } from "pdf-lib";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { loadDataset } from "./data";
 import type { JsonReader } from "./data";
 import {
@@ -207,12 +207,35 @@ describe("PDF fallbacks and errors", () => {
     );
   });
 
-  it("rejects an attachment that is small compressed but large decoded", async () => {
+  it("rejects an oversized decoded attachment before decoding its text", async () => {
     const doc = await bareDoc();
     await attachJson(doc, " ".repeat(MAX_JSON_LENGTH + 10));
-    expect(await importPlanFromPdf(await doc.save())).toEqual(
-      importFailure("tooLarge"),
-    );
+    const bytes = await doc.save();
+    const decode = vi.spyOn(TextDecoder.prototype, "decode");
+    const result = await importPlanFromPdf(bytes);
+    expect(decode).not.toHaveBeenCalled();
+    expect(result).toEqual(importFailure("tooLarge"));
+    decode.mockRestore();
+  });
+
+  it("finds the attachment after many unrelated name-tree entries", async () => {
+    const p = plan(1);
+    const doc = await bareDoc();
+    await attachJson(doc, exportPlanJson(p));
+    const saved = await PDFDocument.load(await doc.save(), {
+      updateMetadata: false,
+    });
+    const names = saved.catalog.lookup(PDFName.of("Names"), PDFDict);
+    const tree = names.lookup(PDFName.of("EmbeddedFiles"), PDFDict);
+    const array = tree.lookup(PDFName.of("Names"), PDFArray);
+    for (let i = 0; i < 50; i += 1) {
+      array.insert(0, PDFString.of(`k${i}`));
+      array.insert(1, saved.context.obj({ F: PDFString.of(`other${i}.txt`) }));
+    }
+    expect(await importPlanFromPdf(await saved.save())).toEqual({
+      ok: true,
+      plan: p,
+    });
   });
 
   it("survives a Kids array that lists its own node many times", async () => {

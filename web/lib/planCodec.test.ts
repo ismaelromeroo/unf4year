@@ -278,7 +278,7 @@ describe("maximum-size plan", () => {
   it("round trips through URL and JSON within the limits", () => {
     const plan = maxLimitsPlan();
     const url = encodePlanToUrl(plan);
-    expect(url.length).toBeLessThanOrEqual(MAX_HASH_LENGTH);
+    expect(url.length).toBeLessThanOrEqual(MAX_HASH_LENGTH * 0.85);
     expect(decodePlanFromUrl(url)).toEqual({ ok: true, plan });
     expect(importPlanJson(exportPlanJson(plan))).toEqual({ ok: true, plan });
   });

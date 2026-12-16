@@ -5,7 +5,7 @@ import type { CompletedCourse, Plan, Semester } from "./types";
 export const PLAN_FORMAT = "unf4year-plan";
 export const PLAN_FORMAT_VERSION = PLAN_STORAGE_VERSION;
 /** Longest accepted `#plan=` value, in characters. */
-export const MAX_HASH_LENGTH = 20_000;
+export const MAX_HASH_LENGTH = 14_000;
 /** Longest accepted plan JSON, in characters (the same number of bytes for ASCII). */
 export const MAX_JSON_LENGTH = 256 * 1024;
 
