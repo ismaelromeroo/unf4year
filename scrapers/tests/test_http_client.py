@@ -1,10 +1,11 @@
+import json
 from pathlib import Path
 
 import pytest
 import requests
 
 from tests.conftest import FakeClock, FakeSession, make_response
-from unf_scrapers.http_client import FetchError, HttpClient, HttpResponse
+from unf_scrapers.http_client import FetchError, HttpClient, HttpResponse, _DiskCache
 
 URL = "https://example.test/data"
 
@@ -230,3 +231,23 @@ def test_cache_disabled_writes_nothing(tmp_path: Path, clock: FakeClock) -> None
     client.get(URL)
     assert len(session.calls) == 2
     assert list(tmp_path.iterdir()) == []
+
+
+def test_poisoned_cache_entry_is_refetched_and_replaced(tmp_path: Path) -> None:
+    url = "https://example.test/search"
+
+    def reject_null_data(response: HttpResponse) -> None:
+        if response.json()["data"] is None:
+            raise ValueError("no data")
+
+    poisoned = FakeSession({("GET", url): [make_response(200, '{"data": null}')]})
+    with pytest.raises(ValueError):
+        HttpClient(cache_dir=tmp_path, min_interval=0, session_factory=lambda: poisoned).get(url, validate=reject_null_data)
+    key = _DiskCache.key("GET", url, None, None)
+    (tmp_path / f"{key}.json").write_text('{"status": 200, "text": "{\\"data\\": null}"}', encoding="utf-8")
+
+    good = FakeSession({("GET", url): [make_response(200, '{"data": []}')]})
+    response = HttpClient(cache_dir=tmp_path, min_interval=0, session_factory=lambda: good).get(url, validate=reject_null_data)
+    assert response.from_cache is False
+    assert len(good.calls) == 1
+    assert json.loads((tmp_path / f"{key}.json").read_text(encoding="utf-8"))["text"] == '{"data": []}'

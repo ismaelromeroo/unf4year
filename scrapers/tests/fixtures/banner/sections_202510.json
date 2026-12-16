@@ -1,0 +1,44 @@
+{
+  "success": true,
+  "totalCount": 2,
+  "data": [
+    {
+      "id": 20001,
+      "term": "202510",
+      "courseReferenceNumber": "20001",
+      "subject": "MAC",
+      "courseNumber": "2311",
+      "subjectCourse": "MAC2311",
+      "enrollment": 30,
+      "maximumEnrollment": 30,
+      "seatsAvailable": 0,
+      "instructionalMethod": "FTF",
+      "instructionalMethodDescription": "Face to Face",
+      "faculty": [
+        {
+          "displayName": "Sample, Grace B.",
+          "primaryIndicator": true
+        }
+      ]
+    },
+    {
+      "id": 20002,
+      "term": "202510",
+      "courseReferenceNumber": "20002",
+      "subject": "CHM",
+      "courseNumber": "2045L",
+      "subjectCourse": "CHM2045L",
+      "enrollment": 10,
+      "maximumEnrollment": 20,
+      "seatsAvailable": 10,
+      "instructionalMethod": "FTF",
+      "instructionalMethodDescription": "Face to Face",
+      "faculty": [
+        {
+          "displayName": "Placeholder, Alan T.",
+          "primaryIndicator": true
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "success": true,
+  "totalCount": 3,
+  "data": [
+    {
+      "id": 30001,
+      "term": "202580",
+      "courseReferenceNumber": "30001",
+      "subject": "MAA",
+      "courseNumber": "4211",
+      "subjectCourse": "MAA4211",
+      "enrollment": 18,
+      "maximumEnrollment": 30,
+      "seatsAvailable": 12,
+      "instructionalMethod": "FTF",
+      "instructionalMethodDescription": "Face to Face",
+      "faculty": [
+        {
+          "displayName": "Example, Ada L.",
+          "primaryIndicator": true
+        }
+      ]
+    },
+    {
+      "id": 30002,
+      "term": "202580",
+      "courseReferenceNumber": "30002",
+      "subject": "MAC",
+      "courseNumber": "2311",
+      "subjectCourse": "MAC2311",
+      "enrollment": 33,
+      "maximumEnrollment": 30,
+      "seatsAvailable": -3,
+      "instructionalMethod": "FTF",
+      "instructionalMethodDescription": "Face to Face",
+      "faculty": [
+        {
+          "displayName": "Sample, Grace B.",
+          "primaryIndicator": true
+        }
+      ]
+    },
+    {
+      "id": 30003,
+      "term": "202580",
+      "courseReferenceNumber": "30003",
+      "subject": "CHM",
+      "courseNumber": "2045L",
+      "subjectCourse": "CHM2045L",
+      "enrollment": 12,
+      "maximumEnrollment": 15,
+      "seatsAvailable": 3,
+      "instructionalMethod": "ONL",
+      "instructionalMethodDescription": "Online",
+      "faculty": [
+        {
+          "displayName": "Placeholder, Alan T.",
+          "primaryIndicator": true
+        }
+      ]
+    }
+  ]
+}
