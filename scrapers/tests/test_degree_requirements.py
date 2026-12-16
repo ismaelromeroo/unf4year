@@ -201,7 +201,7 @@ def test_select_with_courses_ends_at_paragraph_break() -> None:
 def test_minor_required_heading_is_a_note_not_a_section() -> None:
     sections, notes = parse_sections(lines_of("<h3>Minor Required</h3><p>Pick a minor.</p><h3>Core (3 credits)</h3>COP2220 P"))
     assert [section.name for section in sections] == ["Core"]
-    assert notes == ["A minor is required."]
+    assert notes == ["A minor is required. Pick a minor."]
 
 
 def test_sections_without_rules_or_credits_are_dropped() -> None:
@@ -209,7 +209,7 @@ def test_sections_without_rules_or_credits_are_dropped() -> None:
     assert [(section.name, section.credits, section.rules) for section in sections] == [("Free", 8, ())]
 
 
-@pytest.mark.parametrize("program_id", ["COAS-BSASTA", "MINORAMAT3", "MINORCCISF"])
+@pytest.mark.parametrize("program_id", ["COAS-BSASTA", "MINORAMAT3", "MINORCCISF", "CCEC-BSCCSC"])
 def test_program_matches_hand_checked_catalog(program_id: str) -> None:
     expected = json.loads(read_fixture(f"expected/{program_id}.json"))
     program = parse_fixture(program_id)
@@ -219,7 +219,7 @@ def test_program_matches_hand_checked_catalog(program_id: str) -> None:
 def test_statistics_names_and_notes() -> None:
     assert parse_fixture("COAS-BSASTA").name == "Statistics, BS"
     assert parse_fixture("MINORAMAT3").name == "Mathematics, Minor"
-    assert "A minor is required." in parse_fixture("COAS-BSASTA").notes
+    assert any(note.startswith("A minor is required. Bachelor of Science students") for note in parse_fixture("COAS-BSASTA").notes)
 
 
 def test_concentration_goes_into_the_name() -> None:
@@ -269,12 +269,20 @@ def test_missing_degree_on_a_major_is_noted() -> None:
 
 def test_option_block_becomes_one_note_and_no_rules() -> None:
     html = (
-        "<p>Choose one of two options:<br/>Extra rule.</p><p>OPTION A:<br/>MAC2311 Calc (4)</p>"
+        "<p>OPTION A:<br/>MAC2311 Calc (4)</p>"
         "<p>OPTION B:<br/>MAC2312 Calc (4)<br/><br/>COP2220 P (3)</p>"
     )
     sections, notes = sections_of(html)
-    assert notes == ["Sec: Choose one of two options: Extra rule. OPTION A: MAC2311 Calc (4) OPTION B: MAC2312 Calc (4)"]
+    assert notes == ["Sec: OPTION A: MAC2311 Calc (4) OPTION B: MAC2312 Calc (4)"]
     assert sections[0].rules == (AllRule(("COP 2220",)),)
+
+
+@pytest.mark.parametrize("directive", ["Select 2 courses from the following options:", "Choose 2 optional courses:"])
+def test_select_mentioning_options_stays_a_normal_select(directive: str) -> None:
+    rules = rules_of(f"<p>{directive}<br/>MAC2311 A (4)<br/>MAC2312 B (4)<br/>MAC2313 C (4)</p>")
+    assert rules == [
+        {"type": "select", "count": 2, "courses": ["MAC 2311", "MAC 2312", "MAC 2313"], "label": directive.rstrip(":")}
+    ]
 
 
 def test_example_lists_become_notes_and_exclusion_lists_are_ignored() -> None:
@@ -283,7 +291,10 @@ def test_example_lists_become_notes_and_exclusion_lists_are_ignored() -> None:
         "<p>Courses that may not be used:<br/>PHY2053 C (3)</p>"
     )
     sections, notes = sections_of(html)
-    assert notes == ["Sec: Courses that satisfy this requirement include: AST 2002, BSC 1010C"]
+    assert notes == [
+        "Sec: Courses that satisfy this requirement include: AST 2002, BSC 1010C",
+        "Sec: Courses that may not be used:",
+    ]
     assert sections[0].rules == (AllRule(("COP 2220",)),)
 
 
@@ -300,6 +311,21 @@ def test_condition_prose_becomes_a_deduplicated_capped_note() -> None:
     assert notes[1].startswith("A: Students must xxx") and notes[1].endswith("...")
     assert len(notes[1]) == degree_requirements.MAX_NOTE_LENGTH
     assert len(notes) == 3 and notes[2] == "B: A grade of C is required."
+
+
+def test_heading_like_lines_are_not_condition_notes() -> None:
+    _, notes = sections_of("Required Courses:<br/>REQUIRED Courses (21 hours):<br/>Students must see an advisor each term.")
+    assert notes == ["Sec: Students must see an advisor each term."]
+
+
+def test_detail_notes_have_a_larger_cap_than_condition_prose() -> None:
+    _, notes = sections_of("SELECT 3 credit hours of the following:<br/>" + "Extra detail. " * 100)
+    assert 500 < len(notes[0]) <= degree_requirements.MAX_DETAIL_NOTE_LENGTH
+
+
+def test_minor_required_note_keeps_the_whole_paragraph() -> None:
+    _, notes = parse_sections(lines_of("<h3>Minor Required</h3><p>Pick a minor.</p><p>Not statistics.</p><h3>X (3 credits)</h3>"))
+    assert notes == ["A minor is required. Pick a minor. Not statistics."]
 
 
 def test_parse_program_index_keeps_ug_entries_with_absolute_urls() -> None:
@@ -443,3 +469,13 @@ def test_recursion_error_on_a_page_is_a_failure(monkeypatch: pytest.MonkeyPatch)
     result = fetch_programs(build_client(session, None), [LINKS["COAS-BSASTA"]])
     assert result.programs == ()
     assert [failure.reason for failure in result.failed] == ["maximum recursion depth exceeded"]
+
+
+def test_main_writes_but_exits_3_when_some_pages_fail(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = tmp_path / "programs.json"
+    script = {**GOOD_PAGES, ("GET", f"{BASE}/c/P0.html"): [make_response(404)]}
+    assert run_main(monkeypatch, script, ["--out", str(out), "--only", "COAS-BSASTA", "P0"]) == 3
+    assert [program["id"] for program in json.loads(out.read_text(encoding="utf-8"))] == ["COAS-BSASTA"]
+    assert "FAILED" in capsys.readouterr().out

@@ -5,14 +5,20 @@ Only ``all`` and ``select`` rules are emitted. Anything the checklist cannot exp
 course lists after "...include:") goes into the program ``notes`` as
 ``"<Section>: <catalog text>"``. So do prose lines that state a condition (they contain a
 word such as grade, GPA, required, must, minimum, maximum, hours, residency, repeat,
-approval or "no more than"; see ``CONDITION_RE``). Notes are display-only, de-duplicated,
-and capped at ``MAX_NOTE_LENGTH`` characters (cut with an ellipsis).
+approval or "no more than"; see ``CONDITION_RE``). Short heading-like lines ("Required
+Courses:") are not conditions. A "Minor Required" section becomes one note holding its
+whole paragraph. Notes are display-only and de-duplicated. Content beyond the length cap
+is lost: condition prose is cut at ``MAX_NOTE_LENGTH`` characters, OPTION blocks, select
+details, example lists and the minor paragraph at ``MAX_DETAIL_NOTE_LENGTH``; a cut note
+ends with an ellipsis.
 
-Still ignored on purpose: ``Prerequisite:`` / ``Co-requisite:`` lines, course lists that
-follow "cannot / may not be used" or "does not count", indented course lines outside a
-select (annotations such as an alternative lab), indented prose that follows nothing,
-and other prose that states no condition. Course ``OR`` alternatives inside a select
-are flattened into its course list.
+Still ignored on purpose: ``Prerequisite:`` / ``Co-requisite:`` lines; the course list
+after a "cannot / may not be used" sentence (the sentence itself is kept as a note);
+indented course lines outside a select (annotations such as "SPC4064 ... is
+recommended" or an alternative lab); indented prose that follows nothing; short
+heading-like lines; and prose without a condition word (for example "Proficiency in a
+high-level programming language."). Course ``OR`` alternatives inside a select are
+flattened into its course list, so a count can be over-counted.
 """
 
 import argparse
@@ -56,10 +62,13 @@ EXCLUDE_RE = re.compile(r"\b(?:cannot|can not|may not|will not|do(?:es)? not) (?
 EXAMPLES_RE = re.compile(r"include:\s*$", re.IGNORECASE)
 CONDITION_RE = re.compile(
     r"grade|gpa|required?\b|requires|not available|residen|repeat|must|minimum|maximum|at least|no more than"
-    r"|hours|approval|permission|admission|only\b",
+    r"|approval|permission|admission|only\b",
     re.IGNORECASE,
 )
 MAX_NOTE_LENGTH = 500
+PARTIAL_FAILURE_EXIT_CODE = 3
+MAX_DETAIL_NOTE_LENGTH = 2000
+HEADING_LIKE_LENGTH = 60
 UPPERCASE_PROSE_RATIO = 0.8
 
 
@@ -318,6 +327,7 @@ class _SectionBuilder:
         self.credits = credits
         self.rules: list[Rule] = []
         self.notes: list[str] = []
+        self._limits: list[int] = []
         self._all_courses: list[str] = []
         self._select: _OpenSelect | None = None
         self._mode: Literal["exclude", "examples"] | None = None
@@ -360,7 +370,7 @@ class _SectionBuilder:
         self._flush_option()
         if not line.indented:
             self._tail_note = None
-        if OPTION_RE.match(text) or (SELECT_WORD_RE.search(text) and "option" in text.lower()):
+        if OPTION_RE.match(text):
             self._close_group()
             self._option_parts.append(text)
             self._option_ended = False
@@ -400,9 +410,10 @@ class _SectionBuilder:
         if not line.indented and EXCLUDE_RE.search(text):
             self._close_group()
             self._mode = "exclude"
+            self._add_note(text)
         elif not line.indented and EXAMPLES_RE.search(text):
             self._close_group()
-            self._add_note(text)
+            self._add_note(text, limit=MAX_DETAIL_NOTE_LENGTH)
             self._mode = "examples"
             self._examples_note = len(self.notes) - 1
         elif not line.indented and _is_uppercase_prose(text):
@@ -416,7 +427,7 @@ class _SectionBuilder:
         else:
             self._close_group()
             self._mode = None
-            if CONDITION_RE.search(text):
+            if CONDITION_RE.search(text) and not _is_heading_like(text):
                 self._add_note(text)
 
     def _open_select(self, directive: SelectDirective) -> None:
@@ -438,18 +449,18 @@ class _SectionBuilder:
         """Turn a finished select into a rule, or a note when it has no usable courses."""
         directive = select.directive
         if not select.courses:
-            self._add_note(" ".join([directive.label, *select.details]), tail=False)
+            self._add_note(" ".join([directive.label, *select.details]), tail=False, limit=MAX_DETAIL_NOTE_LENGTH)
             return
         codes = _dedupe(ref.code for ref in select.courses)
         count = directive.count
         if not directive.by_credits and count > len(codes):
-            self._add_note(f"{directive.label} {', '.join(codes)}", tail=False)
+            self._add_note(f"{directive.label} {', '.join(codes)}", tail=False, limit=MAX_DETAIL_NOTE_LENGTH)
             return
         if directive.by_credits:
             per_course = {ref.credits for ref in select.courses}
             credits = per_course.pop() if len(per_course) == 1 else None
             if not credits or count % credits:
-                self._add_note(f"{directive.label} {', '.join(codes)}", tail=False)
+                self._add_note(f"{directive.label} {', '.join(codes)}", tail=False, limit=MAX_DETAIL_NOTE_LENGTH)
                 return
             count //= credits
         self.rules.append(SelectRule(count, codes, directive.label))
@@ -457,13 +468,18 @@ class _SectionBuilder:
     def _flush_option(self) -> None:
         """Emit the collected OPTION block as one note."""
         if self._option_parts:
-            self._add_note(" ".join(self._option_parts), tail=False)
+            self._add_note(" ".join(self._option_parts), tail=False, limit=MAX_DETAIL_NOTE_LENGTH)
         self._option_parts = []
         self._option_ended = False
 
-    def _add_note(self, text: str, tail: bool = True) -> None:
+    def final_notes(self) -> list[str]:
+        """Return the notes, each cut to its length cap."""
+        return [_cap_note(note, limit) for note, limit in zip(self.notes, self._limits)]
+
+    def _add_note(self, text: str, tail: bool = True, limit: int = MAX_NOTE_LENGTH) -> None:
         """Record a note; indented lines that follow may be appended to it."""
         self.notes.append(f"{self.name}: {text}")
+        self._limits.append(limit)
         self._tail_note = len(self.notes) - 1 if tail else None
 
     def _append_to_tail_note(self, text: str) -> None:
@@ -477,11 +493,16 @@ def _dedupe(codes: Iterable[str]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(codes))
 
 
-def _cap_note(note: str) -> str:
-    """Cut a very long note to ``MAX_NOTE_LENGTH`` characters, ending with an ellipsis."""
-    if len(note) <= MAX_NOTE_LENGTH:
+def _cap_note(note: str, limit: int) -> str:
+    """Cut a note longer than ``limit`` characters, ending with an ellipsis."""
+    if len(note) <= limit:
         return note
-    return note[: MAX_NOTE_LENGTH - 3].rstrip() + "..."
+    return note[: limit - 3].rstrip() + "..."
+
+
+def _is_heading_like(text: str) -> bool:
+    """Return whether a line is a short label such as ``Required Courses:`` rather than a sentence."""
+    return len(text) <= HEADING_LIKE_LENGTH and not text.endswith(".")
 
 
 def parse_sections(lines: Sequence[Line]) -> tuple[list[Section], list[str]]:
@@ -493,25 +514,34 @@ def parse_sections(lines: Sequence[Line]) -> tuple[list[Section], list[str]]:
     sections: list[Section] = []
     notes: list[str] = []
     builder: _SectionBuilder | None = None
+    minor_paragraph: list[str] | None = None
 
     def finish() -> None:
+        nonlocal minor_paragraph
+        if minor_paragraph is not None:
+            note = _cap_note(" ".join([MINOR_REQUIRED_NOTE, *minor_paragraph]), MAX_DETAIL_NOTE_LENGTH)
+            notes.append(note)
+            minor_paragraph = None
         if builder is None:
             return
         section = builder.build()
-        notes.extend(note for note in map(_cap_note, builder.notes) if note not in notes)
+        notes.extend(note for note in builder.final_notes() if note not in notes)
         if section.rules or section.credits is not None:
             sections.append(section)
 
     for line in lines:
         if line.kind == "heading":
             finish()
+            builder = None
             if MINOR_REQUIRED_RE.match(line.text):
-                notes.append(MINOR_REQUIRED_NOTE)
                 builder = None
+                minor_paragraph = []
             else:
                 builder = _SectionBuilder(*parse_heading(line.text))
         elif builder is not None:
             builder.feed(line)
+        elif minor_paragraph is not None and line.kind == "text":
+            minor_paragraph.append(line.text)
     finish()
     return sections, notes
 
@@ -616,7 +646,8 @@ def fetch_programs(client: HttpClient, links: Sequence[ProgramLink] | None = Non
 def main(argv: Sequence[str] | None = None) -> int:
     """Write ``programs.json`` and print counts and every failure.
 
-    Returns non-zero, without writing, when an ``--only`` id is unknown or nothing parsed.
+    Exit codes: 0 all pages parsed; 1 an ``--only`` id is unknown or nothing parsed (nothing
+    is written); 3 some pages failed (the parsed programs are still written).
     """
     parser = argparse.ArgumentParser(description="Parse UNF undergraduate degree requirements.")
     parser.add_argument("--out", type=Path, help=f"output file (default {DATA_DIR / 'programs.json'})")
@@ -645,7 +676,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 1
     write_json(out, [program.to_json() for program in result.programs])
     print(f"Wrote {out}")
-    return 0
+    return PARTIAL_FAILURE_EXIT_CODE if result.failed else 0
 
 
 if __name__ == "__main__":
