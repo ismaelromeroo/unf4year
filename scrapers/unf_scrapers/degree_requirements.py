@@ -35,7 +35,7 @@ from bs4.element import NavigableString, PageElement, Tag
 
 from unf_scrapers import course_code
 from unf_scrapers.http_client import FetchError, HttpClient, HttpResponse
-from unf_scrapers.json_output import DATA_DIR, write_json
+from unf_scrapers.json_output import DATA_DIR, PARTIAL_FAILURE_EXIT_CODE, write_json
 
 PROGRAMS_INDEX_URL = "https://www.unf.edu/catalog/programs/"
 MIN_INDEX_LINKS = 100
@@ -66,7 +66,6 @@ CONDITION_RE = re.compile(
     re.IGNORECASE,
 )
 MAX_NOTE_LENGTH = 500
-PARTIAL_FAILURE_EXIT_CODE = 3
 MAX_DETAIL_NOTE_LENGTH = 2000
 HEADING_LIKE_LENGTH = 60
 UPPERCASE_PROSE_RATIO = 0.8

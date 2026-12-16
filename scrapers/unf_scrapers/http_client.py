@@ -137,8 +137,12 @@ class HttpClient:
         session_factory: Callable[[], requests.Session] = requests.Session,
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], None] = time.sleep,
+        offline: bool = False,
     ) -> None:
-        """Configure caching (None disables it), pacing, retries and injectable seams."""
+        """Configure caching (None disables it), pacing, retries and injectable seams.
+
+        ``offline`` serves only from the cache: a miss raises ``FetchError`` without any request.
+        """
         if max_retries < 0:
             raise ValueError("max_retries must be >= 0")
         self._cache = _DiskCache(cache_dir)
@@ -148,6 +152,7 @@ class HttpClient:
         self._timeout = timeout
         self._session_factory = session_factory
         self._sleep = sleep
+        self._offline = offline
         self._default_session: requests.Session | None = None
 
     def get(
@@ -222,7 +227,10 @@ class HttpClient:
             cached = HttpResponse(url, entry["status"], entry["text"], from_cache=True)
             if self._is_valid(cached, validate):
                 return cached
-            self._cache.discard(key)
+            if not self._offline:
+                self._cache.discard(key)
+        if self._offline:
+            raise FetchError(url, None, "not in cache (offline)")
         if before_miss is not None:
             before_miss()
         response = self._fetch_with_retries(http_session, method, url, params, data, json_body, headers)

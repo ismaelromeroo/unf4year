@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from unf_scrapers.http_client import FetchError, HttpClient, HttpResponse
-from unf_scrapers.json_output import DATA_DIR, write_json
+from unf_scrapers.json_output import DATA_DIR, PARTIAL_FAILURE_EXIT_CODE, write_json
 
 GRAPHQL_URL = "https://www.ratemyprofessors.com/graphql"
 SCHOOL_NAME = "University of North Florida"
@@ -31,7 +31,6 @@ SCHOOL_STATE = "FL"
 AUTH_HEADERS = {"Authorization": "Basic dGVzdDp0ZXN0"}
 PAGE_SIZE = 20
 RMP_MIN_INTERVAL = 2.0
-PARTIAL_FAILURE_EXIT_CODE = 3
 MAX_PAGES = 50
 # Words too common across departments to show that two department names are the same field.
 DEPARTMENT_STOPWORDS = frozenset(
@@ -411,7 +410,7 @@ def _read_json(path: Path) -> Any:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def _print_summary(result: MatchResult, total: int) -> None:
+def print_match_summary(result: MatchResult, total: int) -> None:
     """Print match counts, the match rate and each ambiguous name with its candidates."""
     print(
         f"{total} instructors: {len(result.matched)} matched, {len(result.unmatched)} unmatched, "
@@ -456,13 +455,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 1
         result = match_professors(client, school_id, names, departments_by_instructor(offerings, courses))
     if not result.matched:
-        _print_summary(result, len(names))
+        print_match_summary(result, len(names))
         print("Nothing matched; professors.json left untouched")
         return PARTIAL_FAILURE_EXIT_CODE if result.failed else 1
     write_json(args.out, {name: result.matched[name].to_json() for name in sorted(result.matched)})
     if args.report:
         write_json(args.report, match_report(result))
-    _print_summary(result, len(names))
+    print_match_summary(result, len(names))
     return PARTIAL_FAILURE_EXIT_CODE if result.failed else 0
 
 
