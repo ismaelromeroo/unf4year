@@ -1,0 +1,950 @@
+{
+  "MAC 1147": {
+    "terms": [
+      "202480",
+      "202510",
+      "202580",
+      "202610"
+    ],
+    "seasons": {
+      "fall": 2,
+      "spring": 2,
+      "summer": 0
+    },
+    "instructorsByTerm": {
+      "202480": [
+        "Unlisted, Ned Q."
+      ],
+      "202510": [
+        "Sample, Grace B."
+      ],
+      "202580": [
+        "Placeholder, Alan T."
+      ],
+      "202610": [
+        "Example, Ada L."
+      ]
+    },
+    "avgFillRate": null
+  },
+  "MAC 2311": {
+    "terms": [
+      "202480",
+      "202510",
+      "202550",
+      "202580",
+      "202610"
+    ],
+    "seasons": {
+      "fall": 2,
+      "spring": 2,
+      "summer": 1
+    },
+    "instructorsByTerm": {
+      "202480": [
+        "Sample, Grace B."
+      ],
+      "202510": [
+        "Placeholder, Alan T."
+      ],
+      "202550": [
+        "Example, Ada L."
+      ],
+      "202580": [
+        "Sample, Grace B."
+      ],
+      "202610": [
+        "Placeholder, Alan T."
+      ]
+    },
+    "avgFillRate": 0.65
+  },
+  "MAC 2312": {
+    "terms": [
+      "202510",
+      "202550",
+      "202610"
+    ],
+    "seasons": {
+      "fall": 0,
+      "spring": 2,
+      "summer": 1
+    },
+    "instructorsByTerm": {
+      "202510": [
+        "Placeholder, Alan T."
+      ],
+      "202550": [
+        "Example, Ada L."
+      ],
+      "202610": [
+        "Sample, Grace B."
+      ]
+    },
+    "avgFillRate": 0.7
+  },
+  "MAC 2313": {
+    "terms": [
+      "202480",
+      "202510",
+      "202580",
+      "202610"
+    ],
+    "seasons": {
+      "fall": 2,
+      "spring": 2,
+      "summer": 0
+    },
+    "instructorsByTerm": {
+      "202480": [
+        "Example, Ada L."
+      ],
+      "202510": [
+        "Sample, Grace B."
+      ],
+      "202580": [
+        "Placeholder, Alan T."
+      ],
+      "202610": [
+        "Example, Ada L."
+      ]
+    },
+    "avgFillRate": 0.75
+  },
+  "MAP 2302": {
+    "terms": [
+      "202480",
+      "202580"
+    ],
+    "seasons": {
+      "fall": 2,
+      "spring": 0,
+      "summer": 0
+    },
+    "instructorsByTerm": {
+      "202480": [
+        "Sample, Grace B."
+      ],
+      "202580": [
+        "Placeholder, Alan T."
+      ]
+    },
+    "avgFillRate": 0.8
+  },
+  "MAP 4231": {
+    "terms": [
+      "202510",
+      "202550",
+      "202610"
+    ],
+    "seasons": {
+      "fall": 0,
+      "spring": 2,
+      "summer": 1
+    },
+    "instructorsByTerm": {
+      "202510": [
+        "Placeholder, Alan T."
+      ],
+      "202550": [
+        "Example, Ada L."
+      ],
+      "202610": [
+        "Unlisted, Ned Q."
+      ]
+    },
+    "avgFillRate": null
+  },
+  "MAS 3105": {
+    "terms": [
+      "202480",
+      "202510",
+      "202580",
+      "202610"
+    ],
+    "seasons": {
+      "fall": 2,
+      "spring": 2,
+      "summer": 0
+    },
+    "instructorsByTerm": {
+      "202480": [
+        "Example, Ada L."
+      ],
+      "202510": [
+        "Unlisted, Ned Q."
+      ],
+      "202580": [
+        "Placeholder, Alan T."
+      ],
+      "202610": [
+        "Example, Ada L."
+      ]
+    },
+    "avgFillRate": 0.9
+  },
+  "MAS 3203": {
+    "terms": [
+      "202480",
+      "202580"
+    ],
+    "seasons": {
+      "fall": 2,
+      "spring": 0,
+      "summer": 0
+    },
+    "instructorsByTerm": {
+      "202480": [
+        "Unlisted, Ned Q."
+      ],
+      "202580": [
+        "Placeholder, Alan T."
+      ]
+    },
+    "avgFillRate": 0.6
+  },
+  "MAS 4301": {
+    "terms": [
+      "202510",
+      "202550",
+      "202610"
+    ],
+    "seasons": {
+      "fall": 0,
+      "spring": 2,
+      "summer": 1
+    },
+    "instructorsByTerm": {
+      "202510": [
+        "Placeholder, Alan T."
+      ],
+      "202550": [
+        "Example, Ada L."
+      ],
+      "202610": [
+        "Sample, Grace B."
+      ]
+    },
+    "avgFillRate": 0.65
+  },
+  "MHF 3202": {
+    "terms": [
+      "202480",
+      "202510",
+      "202580",
+      "202610"
+    ],
+    "seasons": {
+      "fall": 2,
+      "spring": 2,
+      "summer": 0
+    },
+    "instructorsByTerm": {
+      "202480": [
+        "Example, Ada L."
+      ],
+      "202510": [
+        "Sample, Grace B."
+      ],
+      "202580": [
+        "Placeholder, Alan T."
+      ],
+      "202610": [
+        "Example, Ada L."
+      ]
+    },
+    "avgFillRate": 0.7
+  },
+  "MAA 4211": {
+    "terms": [
+      "202480",
+      "202580"
+    ],
+    "seasons": {
+      "fall": 2,
+      "spring": 0,
+      "summer": 0
+    },
+    "instructorsByTerm": {
+      "202480": [
+        "Sample, Grace B."
+      ],
+      "202580": [
+        "Placeholder, Alan T."
+      ]
+    },
+    "avgFillRate": null
+  },
+  "MAA 4212": {
+    "terms": [
+      "202510",
+      "202610"
+    ],
+    "seasons": {
+      "fall": 0,
+      "spring": 2,
+      "summer": 0
+    },
+    "instructorsByTerm": {
+      "202510": [
+        "Placeholder, Alan T."
+      ],
+      "202610": [
+        "Example, Ada L."
+      ]
+    },
+    "avgFillRate": 0.8
+  },
+  "STA 2023": {
+    "terms": [
+      "202480",
+      "202510",
+      "202550",
+      "202580",
+      "202610"
+    ],
+    "seasons": {
+      "fall": 2,
+      "spring": 2,
+      "summer": 1
+    },
+    "instructorsByTerm": {
+      "202480": [
+        "Example, Ada L."
+      ],
+      "202510": [
+        "Sample, Grace B."
+      ],
+      "202550": [
+        "Unlisted, Ned Q."
+      ],
+      "202580": [
+        "Example, Ada L."
+      ],
+      "202610": [
+        "Sample, Grace B."
+      ]
+    },
+    "avgFillRate": 0.95
+  },
+  "STA 3163": {
+    "terms": [
+      "202480",
+      "202580"
+    ],
+    "seasons": {
+      "fall": 2,
+      "spring": 0,
+      "summer": 0
+    },
+    "instructorsByTerm": {
+      "202480": [
+        "Sample, Grace B."
+      ],
+      "202580": [
+        "Unlisted, Ned Q."
+      ]
+    },
+    "avgFillRate": 0.9
+  },
+  "STA 3164": {
+    "terms": [
+      "202510",
+      "202550",
+      "202610"
+    ],
+    "seasons": {
+      "fall": 0,
+      "spring": 2,
+      "summer": 1
+    },
+    "instructorsByTerm": {
+      "202510": [
+        "Unlisted, Ned Q."
+      ],
+      "202550": [
+        "Example, Ada L."
+      ],
+      "202610": [
+        "Sample, Grace B."
+      ]
+    },
+    "avgFillRate": 0.6
+  },
+  "STA 4202": {
+    "terms": [
+      "202480",
+      "202510",
+      "202580",
+      "202610"
+    ],
+    "seasons": {
+      "fall": 2,
+      "spring": 2,
+      "summer": 0
+    },
+    "instructorsByTerm": {
+      "202480": [
+        "Example, Ada L."
+      ],
+      "202510": [
+        "Sample, Grace B."
+      ],
+      "202580": [
+        "Placeholder, Alan T."
+      ],
+      "202610": [
+        "Example, Ada L."
+      ]
+    },
+    "avgFillRate": null
+  },
+  "STA 4222": {
+    "terms": [
+      "202480",
+      "202580"
+    ],
+    "seasons": {
+      "fall": 2,
+      "spring": 0,
+      "summer": 0
+    },
+    "instructorsByTerm": {
+      "202480": [
+        "Sample, Grace B."
+      ],
+      "202580": [
+        "Placeholder, Alan T."
+      ]
+    },
+    "avgFillRate": 0.7
+  },
+  "STA 4321": {
+    "terms": [
+      "202510",
+      "202550",
+      "202610"
+    ],
+    "seasons": {
+      "fall": 0,
+      "spring": 2,
+      "summer": 1
+    },
+    "instructorsByTerm": {
+      "202510": [
+        "Placeholder, Alan T."
+      ],
+      "202550": [
+        "Example, Ada L."
+      ],
+      "202610": [
+        "Sample, Grace B."
+      ]
+    },
+    "avgFillRate": 0.75
+  },
+  "STA 4322": {
+    "terms": [
+      "202480",
+      "202510",
+      "202580",
+      "202610"
+    ],
+    "seasons": {
+      "fall": 2,
+      "spring": 2,
+      "summer": 0
+    },
+    "instructorsByTerm": {
+      "202480": [
+        "Example, Ada L."
+      ],
+      "202510": [
+        "Sample, Grace B."
+      ],
+      "202580": [
+        "Placeholder, Alan T."
+      ],
+      "202610": [
+        "Unlisted, Ned Q."
+      ]
+    },
+    "avgFillRate": 0.8
+  },
+  "STA 4502": {
+    "terms": [
+      "202480",
+      "202580"
+    ],
+    "seasons": {
+      "fall": 2,
+      "spring": 0,
+      "summer": 0
+    },
+    "instructorsByTerm": {
+      "202480": [
+        "Sample, Grace B."
+      ],
+      "202580": [
+        "Placeholder, Alan T."
+      ]
+    },
+    "avgFillRate": 0.85
+  },
+  "STA 4504": {
+    "terms": [
+      "202510",
+      "202550",
+      "202610"
+    ],
+    "seasons": {
+      "fall": 0,
+      "spring": 2,
+      "summer": 1
+    },
+    "instructorsByTerm": {
+      "202510": [
+        "Placeholder, Alan T."
+      ],
+      "202550": [
+        "Unlisted, Ned Q."
+      ],
+      "202610": [
+        "Sample, Grace B."
+      ]
+    },
+    "avgFillRate": null
+  },
+  "STA 4664": {
+    "terms": [
+      "202480",
+      "202510",
+      "202580",
+      "202610"
+    ],
+    "seasons": {
+      "fall": 2,
+      "spring": 2,
+      "summer": 0
+    },
+    "instructorsByTerm": {
+      "202480": [
+        "Unlisted, Ned Q."
+      ],
+      "202510": [
+        "Sample, Grace B."
+      ],
+      "202580": [
+        "Placeholder, Alan T."
+      ],
+      "202610": [
+        "Example, Ada L."
+      ]
+    },
+    "avgFillRate": 0.6
+  },
+  "STA 4853": {
+    "terms": [
+      "202480",
+      "202580"
+    ],
+    "seasons": {
+      "fall": 2,
+      "spring": 0,
+      "summer": 0
+    },
+    "instructorsByTerm": {
+      "202480": [
+        "Sample, Grace B."
+      ],
+      "202580": [
+        "Placeholder, Alan T."
+      ]
+    },
+    "avgFillRate": 0.65
+  },
+  "STA 4945": {
+    "terms": [
+      "202480",
+      "202510",
+      "202580",
+      "202610"
+    ],
+    "seasons": {
+      "fall": 2,
+      "spring": 2,
+      "summer": 0
+    },
+    "instructorsByTerm": {
+      "202480": [
+        "Example, Ada L."
+      ],
+      "202510": [
+        "Sample, Grace B."
+      ],
+      "202580": [
+        "Placeholder, Alan T."
+      ],
+      "202610": [
+        "Example, Ada L."
+      ]
+    },
+    "avgFillRate": 0.75
+  },
+  "COP 2220": {
+    "terms": [
+      "202480",
+      "202510",
+      "202550",
+      "202580",
+      "202610"
+    ],
+    "seasons": {
+      "fall": 2,
+      "spring": 2,
+      "summer": 1
+    },
+    "instructorsByTerm": {
+      "202480": [
+        "Placeholder, Alan T."
+      ],
+      "202510": [
+        "Example, Ada L."
+      ],
+      "202550": [
+        "Unlisted, Ned Q."
+      ],
+      "202580": [
+        "Placeholder, Alan T."
+      ],
+      "202610": [
+        "Example, Ada L."
+      ]
+    },
+    "avgFillRate": 0.85
+  },
+  "COP 3045": {
+    "terms": [
+      "202480",
+      "202510",
+      "202580",
+      "202610"
+    ],
+    "seasons": {
+      "fall": 2,
+      "spring": 2,
+      "summer": 0
+    },
+    "instructorsByTerm": {
+      "202480": [
+        "Example, Ada L."
+      ],
+      "202510": [
+        "Unlisted, Ned Q."
+      ],
+      "202580": [
+        "Placeholder, Alan T."
+      ],
+      "202610": [
+        "Example, Ada L."
+      ]
+    },
+    "avgFillRate": 0.9
+  },
+  "COP 3503": {
+    "terms": [
+      "202480",
+      "202580"
+    ],
+    "seasons": {
+      "fall": 2,
+      "spring": 0,
+      "summer": 0
+    },
+    "instructorsByTerm": {
+      "202480": [
+        "Unlisted, Ned Q."
+      ],
+      "202580": [
+        "Placeholder, Alan T."
+      ]
+    },
+    "avgFillRate": 0.6
+  },
+  "COP 3530": {
+    "terms": [
+      "202510",
+      "202550",
+      "202610"
+    ],
+    "seasons": {
+      "fall": 0,
+      "spring": 2,
+      "summer": 1
+    },
+    "instructorsByTerm": {
+      "202510": [
+        "Placeholder, Alan T."
+      ],
+      "202550": [
+        "Example, Ada L."
+      ],
+      "202610": [
+        "Sample, Grace B."
+      ]
+    },
+    "avgFillRate": 0.65
+  },
+  "COP 3703": {
+    "terms": [
+      "202480",
+      "202510",
+      "202580",
+      "202610"
+    ],
+    "seasons": {
+      "fall": 2,
+      "spring": 2,
+      "summer": 0
+    },
+    "instructorsByTerm": {
+      "202480": [
+        "Example, Ada L."
+      ],
+      "202510": [
+        "Sample, Grace B."
+      ],
+      "202580": [
+        "Placeholder, Alan T."
+      ],
+      "202610": [
+        "Example, Ada L."
+      ]
+    },
+    "avgFillRate": null
+  },
+  "COT 3100": {
+    "terms": [
+      "202480",
+      "202580"
+    ],
+    "seasons": {
+      "fall": 2,
+      "spring": 0,
+      "summer": 0
+    },
+    "instructorsByTerm": {
+      "202480": [
+        "Sample, Grace B."
+      ],
+      "202580": [
+        "Placeholder, Alan T."
+      ]
+    },
+    "avgFillRate": 0.75
+  },
+  "ENC 1101": {
+    "terms": [
+      "202480",
+      "202510",
+      "202550",
+      "202580",
+      "202610"
+    ],
+    "seasons": {
+      "fall": 2,
+      "spring": 2,
+      "summer": 1
+    },
+    "instructorsByTerm": {
+      "202480": [
+        "Placeholder, Alan T."
+      ],
+      "202510": [
+        "Example, Ada L."
+      ],
+      "202550": [
+        "Sample, Grace B."
+      ],
+      "202580": [
+        "Unlisted, Ned Q."
+      ],
+      "202610": [
+        "Example, Ada L."
+      ]
+    },
+    "avgFillRate": 0.8
+  },
+  "ENC 1102": {
+    "terms": [
+      "202480",
+      "202510",
+      "202580",
+      "202610"
+    ],
+    "seasons": {
+      "fall": 2,
+      "spring": 2,
+      "summer": 0
+    },
+    "instructorsByTerm": {
+      "202480": [
+        "Example, Ada L."
+      ],
+      "202510": [
+        "Sample, Grace B."
+      ],
+      "202580": [
+        "Unlisted, Ned Q."
+      ],
+      "202610": [
+        "Example, Ada L."
+      ]
+    },
+    "avgFillRate": 0.85
+  },
+  "CHM 2045": {
+    "terms": [
+      "202480",
+      "202580"
+    ],
+    "seasons": {
+      "fall": 2,
+      "spring": 0,
+      "summer": 0
+    },
+    "instructorsByTerm": {
+      "202480": [
+        "Sample, Grace B."
+      ],
+      "202580": [
+        "Unlisted, Ned Q."
+      ]
+    },
+    "avgFillRate": 0.9
+  },
+  "CHM 2045L": {
+    "terms": [
+      "202510",
+      "202550",
+      "202610"
+    ],
+    "seasons": {
+      "fall": 0,
+      "spring": 2,
+      "summer": 1
+    },
+    "instructorsByTerm": {
+      "202510": [
+        "Unlisted, Ned Q."
+      ],
+      "202550": [
+        "Example, Ada L."
+      ],
+      "202610": [
+        "Sample, Grace B."
+      ]
+    },
+    "avgFillRate": null
+  },
+  "ECO 2023": {
+    "terms": [
+      "202480",
+      "202510",
+      "202580",
+      "202610"
+    ],
+    "seasons": {
+      "fall": 2,
+      "spring": 2,
+      "summer": 0
+    },
+    "instructorsByTerm": {
+      "202480": [
+        "Example, Ada L."
+      ],
+      "202510": [
+        "Sample, Grace B."
+      ],
+      "202580": [
+        "Placeholder, Alan T."
+      ],
+      "202610": [
+        "Example, Ada L."
+      ]
+    },
+    "avgFillRate": 0.65
+  },
+  "PSY 2012": {
+    "terms": [
+      "202480",
+      "202580"
+    ],
+    "seasons": {
+      "fall": 2,
+      "spring": 0,
+      "summer": 0
+    },
+    "instructorsByTerm": {
+      "202480": [
+        "Sample, Grace B."
+      ],
+      "202580": [
+        "Placeholder, Alan T."
+      ]
+    },
+    "avgFillRate": 0.7
+  },
+  "AMH 2020": {
+    "terms": [
+      "202510",
+      "202550",
+      "202610"
+    ],
+    "seasons": {
+      "fall": 0,
+      "spring": 2,
+      "summer": 1
+    },
+    "instructorsByTerm": {
+      "202510": [
+        "Placeholder, Alan T."
+      ],
+      "202550": [
+        "Example, Ada L."
+      ],
+      "202610": [
+        "Sample, Grace B."
+      ]
+    },
+    "avgFillRate": 0.75
+  },
+  "MAC 1105": {
+    "terms": [
+      "202480",
+      "202510",
+      "202580",
+      "202610"
+    ],
+    "seasons": {
+      "fall": 2,
+      "spring": 2,
+      "summer": 0
+    },
+    "instructorsByTerm": {
+      "202480": [
+        "Example, Ada L."
+      ],
+      "202510": [
+        "Sample, Grace B."
+      ],
+      "202580": [
+        "Placeholder, Alan T."
+      ],
+      "202610": [
+        "Unlisted, Ned Q."
+      ]
+    },
+    "avgFillRate": 0.8
+  }
+}

@@ -1,0 +1,174 @@
+[
+  {
+    "id": "COAS-BSASTA",
+    "name": "Statistics, BS",
+    "type": "major",
+    "url": "https://catalog.unf.edu/sample/statistics-bs",
+    "notes": [
+      "A minor is required.",
+      "Sample fixture: hand-made approximation."
+    ],
+    "sections": [
+      {
+        "name": "Prerequisites",
+        "credits": 12,
+        "rules": [
+          {
+            "type": "all",
+            "courses": [
+              "MAC 2311",
+              "MAC 2312",
+              "MAC 2313"
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Major Requirements",
+        "credits": null,
+        "rules": [
+          {
+            "type": "all",
+            "courses": [
+              "STA 3163",
+              "STA 3164",
+              "STA 4321",
+              "STA 4322",
+              "MAS 3105",
+              "STA 4945"
+            ]
+          },
+          {
+            "type": "select",
+            "count": 1,
+            "courses": [
+              "COP 2220",
+              "COP 3045"
+            ],
+            "label": "Choose one programming course"
+          }
+        ]
+      },
+      {
+        "name": "Statistics Electives",
+        "credits": 6,
+        "rules": [
+          {
+            "type": "select",
+            "count": 2,
+            "courses": [
+              "STA 4202",
+              "STA 4222",
+              "STA 4502",
+              "STA 4504",
+              "STA 4664",
+              "STA 4853"
+            ],
+            "label": "Choose two statistics electives"
+          }
+        ]
+      },
+      {
+        "name": "Mathematics Elective",
+        "credits": null,
+        "rules": [
+          {
+            "type": "select",
+            "count": 1,
+            "courses": [
+              "MAA 4211",
+              "MAP 4231",
+              "MAS 4301",
+              "MHF 3202"
+            ],
+            "label": "Choose one mathematics elective"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "COAS-MINORMATH",
+    "name": "Mathematics, Minor",
+    "type": "minor",
+    "url": "https://catalog.unf.edu/sample/mathematics-minor",
+    "notes": [
+      "Sample fixture: hand-made approximation."
+    ],
+    "sections": [
+      {
+        "name": "Required Courses",
+        "credits": 12,
+        "rules": [
+          {
+            "type": "all",
+            "courses": [
+              "MAC 2311",
+              "MAC 2312",
+              "MAC 2313"
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Electives",
+        "credits": null,
+        "rules": [
+          {
+            "type": "select",
+            "count": 2,
+            "courses": [
+              "MAS 3105",
+              "MHF 3202",
+              "MAA 4211",
+              "MAS 4301",
+              "MAP 2302",
+              "MAS 3203"
+            ],
+            "label": "Choose two mathematics electives"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "CCEC-MINORCCISF",
+    "name": "Computing, Minor",
+    "type": "minor",
+    "url": "https://catalog.unf.edu/sample/computing-minor",
+    "notes": [
+      "Sample fixture: hand-made approximation."
+    ],
+    "sections": [
+      {
+        "name": "Required Courses",
+        "credits": 9,
+        "rules": [
+          {
+            "type": "all",
+            "courses": [
+              "COP 2220",
+              "COP 3503",
+              "COT 3100"
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Electives",
+        "credits": null,
+        "rules": [
+          {
+            "type": "select",
+            "count": 1,
+            "courses": [
+              "COP 3530",
+              "COP 3703"
+            ],
+            "label": "Choose one computing elective"
+          }
+        ]
+      }
+    ]
+  }
+]

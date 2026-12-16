@@ -1,0 +1,62 @@
+{
+  "MAA 4211": {
+    "and": [
+      {
+        "course": "MAC 2313",
+        "minGrade": "C"
+      },
+      {
+        "course": "MAS 3105",
+        "minGrade": "C"
+      },
+      {
+        "course": "MHF 3202",
+        "minGrade": "C"
+      }
+    ]
+  },
+  "STA 4322": {
+    "and": [
+      {
+        "course": "MAC 2313"
+      },
+      {
+        "course": "STA 4321"
+      }
+    ]
+  },
+  "STA 4321": {
+    "or": [
+      {
+        "course": "MAC 2312"
+      },
+      {
+        "raw": "approval of the department"
+      }
+    ]
+  },
+  "CHM 2045": {
+    "and": [
+      {
+        "raw": "Appropriate placement score"
+      },
+      {
+        "course": "CHM 2045L",
+        "coreq": true
+      }
+    ]
+  },
+  "COP 3530": {
+    "and": [
+      {
+        "course": "COP 3503"
+      },
+      {
+        "course": "COT 3100"
+      }
+    ]
+  },
+  "STA 4945": {
+    "raw": "Senior standing"
+  }
+}

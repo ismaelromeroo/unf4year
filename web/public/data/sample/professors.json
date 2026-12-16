@@ -1,0 +1,46 @@
+{
+  "Example, Ada L.": {
+    "rmpId": "sample-rmp-1",
+    "legacyId": 9000001,
+    "firstName": "Ada",
+    "lastName": "Example",
+    "department": "Mathematics",
+    "avgRating": 4.5,
+    "avgDifficulty": 3.2,
+    "numRatings": 42,
+    "wouldTakeAgainPercent": 88.0
+  },
+  "Sample, Grace B.": {
+    "rmpId": "sample-rmp-2",
+    "legacyId": 9000002,
+    "firstName": "Grace",
+    "lastName": "Sample",
+    "department": "Statistics",
+    "avgRating": 3.8,
+    "avgDifficulty": 3.9,
+    "numRatings": 17,
+    "wouldTakeAgainPercent": 64.5
+  },
+  "Placeholder, Alan T.": {
+    "rmpId": "sample-rmp-3",
+    "legacyId": 9000003,
+    "firstName": "Alan",
+    "lastName": "Placeholder",
+    "department": "Computing",
+    "avgRating": 4.1,
+    "avgDifficulty": 2.8,
+    "numRatings": 29,
+    "wouldTakeAgainPercent": null
+  },
+  "Fixture, Emmy N.": {
+    "rmpId": "sample-rmp-4",
+    "legacyId": 9000004,
+    "firstName": "Emmy",
+    "lastName": "Fixture",
+    "department": "Mathematics",
+    "avgRating": null,
+    "avgDifficulty": null,
+    "numRatings": 0,
+    "wouldTakeAgainPercent": null
+  }
+}
