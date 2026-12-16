@@ -22,9 +22,9 @@ from unf_scrapers.json_output import DATA_DIR, write_json
 
 PrereqNode = dict[str, Any]
 
-_CODE = r"[A-Z]{3}\s?-?\d{4}[A-Z]?"
+_CODE = r"[A-Z]{3}\s?-?[0-9]{4}[A-Z]?"
 _CODE_RE = re.compile(rf"\b{_CODE}\b")
-_SLASH_CODES_RE = re.compile(r"\b([A-Z]{3})\s?(\d{4}[A-Z]?)/(\d{4}[A-Z]?)\b")
+_SLASH_CODES_RE = re.compile(r"\b([A-Z]{3})\s?([0-9]{4}[A-Z]?)/([0-9]{4}[A-Z]?)\b")
 _LABEL_RE = re.compile(
     r"(?i)(?P<recommended>recommended\s+)?"
     r"(?P<label>pre-?requisites?/co-?requisites?|pre-?requisites?|co-?requisites?)\s*:"
@@ -33,12 +33,11 @@ _LEADING_FILLER_RE = re.compile(
     r"(?i)^(?:students\s+must\s+(?:have\s+)?complete[d]?\s+|one\s+of\s+)+"
 )
 _FILLER_RE = re.compile(r"(?i)\b(?:(?:(?:successful|satisfactory)\s+)?completion\s+of|either|both)\s+")
-_BANNER_OPENING_RE = re.compile(
-    r"^Prior to taking [A-Z]{3}\s?\d{4}[A-Z]?,\s*students must (?:have )?complete(?:d)?\s*"
-)
-_COURSE_NAME_RE = re.compile(
-    r"^(?:[A-Z][\w&'/-]*|[IVX]+|\d+)(?:\s+(?:[A-Z][\w&'/-]*|[IVX]+|\d+|of|to|in|for|the))*$"
-)
+_BANNER_OPENING_RE = re.compile(rf"^Prior to taking {_CODE},\s*students must (?:have )?complete(?:d)?\s*")
+_COURSE_NAME_RE = re.compile(r"(?:[A-Z][\w&'/-]*|[0-9]+)(?:\s+(?:[A-Z][\w&'/-]*|[0-9]+|of|to|in|for|the))*")
+_SENTENCE_END_RE = re.compile(r"(?<!\bSr)(?<!\bJr)(?<!\bDr)(?<!\be\.g)(?<!\bi\.e)(?<!\betc)\.(?=\s+[A-Z])")
+_SENTENCE_END_BEFORE_RE = re.compile(r"[.!?]\s+$")
+_MAX_PAREN_DEPTH = 50
 _PERMISSION_RE = re.compile(r"(?i)permission|consent|approval")
 
 _BETTER = r"(?:\s+(?i:or)\s+(?i:better|higher|above))"
@@ -113,29 +112,40 @@ def clean_text(text: str) -> str:
     cleaned = re.sub("[\u201c\u201d\u201e\ufffd]", '"', cleaned)
     cleaned = " ".join(cleaned.split())
     cleaned = _SLASH_CODES_RE.sub(r"(\1 \2 and \1 \3)", cleaned)
-    cleaned = re.sub(r"[.\s]+$", "", cleaned)
+    cleaned = cleaned.rstrip(". ")
     return _LEADING_FILLER_RE.sub("", _FILLER_RE.sub("", cleaned)).strip()
 
 
 def _first_sentence(text: str) -> str:
-    """Return ``text`` up to the first sentence end that is outside parentheses."""
-    depth = 0
-    for index, char in enumerate(text):
-        if char == "(":
-            depth += 1
-        elif char == ")":
-            depth = max(depth - 1, 0)
-        elif char == "." and depth == 0 and re.match(r"\s+[A-Z]", text[index + 1 :]):
-            return text[:index]
+    """Return ``text`` up to the first sentence end outside parentheses.
+
+    Only the first sentence is kept on purpose: later sentences in a catalog line are description
+    prose (on the 2026-2027 catalog none continues the prerequisite). Abbreviations such as
+    ``Sr.``, ``Jr.``, ``Dr.``, ``e.g.``, ``i.e.`` and ``etc.`` do not end a sentence.
+    """
+    depth, scanned = 0, 0
+    for match in _SENTENCE_END_RE.finditer(text):
+        depth += text.count("(", scanned, match.start()) - text.count(")", scanned, match.start())
+        scanned = match.start()
+        if depth <= 0:
+            return text[: match.start()]
     return text
+
+
+def _line_labels(line: str) -> list[re.Match[str]]:
+    """Find the labels of a line: all of them when it starts with one, else those opening a sentence."""
+    labels = list(_LABEL_RE.finditer(line))
+    if labels and labels[0].start() == 0:
+        return labels
+    return [m for m in labels if _SENTENCE_END_BEFORE_RE.search(line, 0, m.start())]
 
 
 def extract_catalog_text(description: str) -> PrereqText:
     """Find the first prerequisite and corequisite sentences in a catalog description."""
     found: dict[str, str] = {}
     for line in description.splitlines():
-        labels = list(_LABEL_RE.finditer(line))
-        if not labels or labels[0].start() != 0:
+        labels = _line_labels(line)
+        if not labels:
             continue
         for match, following in zip(labels, [*labels[1:], None], strict=True):
             end = following.start() if following else len(line)
@@ -193,7 +203,7 @@ def _drop_course_names(tokens: list[_Token]) -> list[_Token]:
     while index < len(tokens):
         previous_is_code = bool(kept) and kept[-1].kind == "code"
         token = tokens[index]
-        if previous_is_code and token.kind == "text" and _COURSE_NAME_RE.match(token.value):
+        if previous_is_code and token.kind == "text" and _COURSE_NAME_RE.fullmatch(token.value):
             index += 1
         elif previous_is_code and [t.kind for t in tokens[index : index + 3]] == ["lp", "text", "rp"]:
             index += 3
@@ -267,6 +277,7 @@ class _Parser:
     def __init__(self, tokens: list[_Token]) -> None:
         self.tokens = tokens
         self.position = 0
+        self.depth = 0
 
     def parse(self) -> PrereqNode:
         """Parse the whole token list or raise ``_ParseError``."""
@@ -305,16 +316,19 @@ class _Parser:
     def _part(self) -> PrereqNode:
         """Comma-separated segments joined by the word that starts the last segment."""
         segments = [self._segment()]
-        joiner: str | None = None
+        operators: list[str | None] = []
         while self._accept("comma"):
             operator = self._accept("and", "or")
-            joiner = operator.kind if operator else None
+            operators.append(operator.kind if operator else None)
             segments.append(self._segment())
         if len(segments) == 1:
             return segments[0].node
+        joiner = operators[-1]
+        if not all(op is None for op in operators[:-1]) and any(op != joiner for op in operators[:-1]):
+            raise _ParseError("mixed list operators")
         kind = joiner or "and"
-        checked = segments if joiner is None else segments[:-1]
-        if len(segments) >= 3 and any(s.kind not in (None, kind) for s in checked):
+        checked = segments if joiner is None else segments[:-1] if len(segments) >= 3 else []
+        if any(s.kind not in (None, kind) for s in checked):
             raise _ParseError("ambiguous comma list")
         return {kind: [s.node for s in segments]}
 
@@ -343,9 +357,13 @@ class _Parser:
         """A parenthesized group, a course with its grade and concurrency, or a text piece."""
         token = self._next()
         if token.kind == "lp":
+            self.depth += 1
+            if self.depth > _MAX_PAREN_DEPTH:
+                raise _ParseError("parentheses nested too deeply")
             node = self._expr()
             if not self._accept("rp"):
                 raise _ParseError("unbalanced parenthesis")
+            self.depth -= 1
             return self._suffixes(node)
         if token.kind == "text":
             if ":" in token.value:
@@ -411,14 +429,17 @@ def _is_complete(tree: PrereqNode, cleaned: str) -> bool:
 
 
 def parse_prereq(text: str, *, coreq: bool = False) -> PrereqNode:
-    """Parse one prerequisite sentence into a ``PrereqNode``; ``{"raw": text}`` when unsure."""
-    cleaned = clean_text(text)
+    """Parse one prerequisite sentence into a ``PrereqNode``; ``{"raw": text}`` when unsure.
+
+    Never raises. Only empty or whitespace-only input yields an empty ``raw`` (callers skip those).
+    """
+    cleaned = clean_text(text) or text.strip()
     tokens = _fold_text(_drop_course_names(_tokenize(cleaned)))
     tokens, concurrent = _take_trailing(tokens, "conc")
     tokens, grade = _take_trailing(tokens, "grade")
     try:
         tree = _Parser(tokens).parse()
-    except _ParseError:
+    except (_ParseError, RecursionError):
         return {"raw": cleaned}
     tree = _normalize(_annotate(tree, grade, coreq or concurrent is not None))
     return tree if _is_complete(tree, cleaned) else {"raw": cleaned}
