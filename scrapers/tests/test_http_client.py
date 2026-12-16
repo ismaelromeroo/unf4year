@@ -274,3 +274,15 @@ def test_post_sends_and_caches_json_body(tmp_path: Path, clock: FakeClock) -> No
     assert session.calls[0]["json"] == {"q": 1}
     assert client.post(URL, json_body={"q": 1}).from_cache
     assert not client.post(URL, json_body={"q": 2}).from_cache
+
+
+def test_offline_serves_cache_hit_and_refuses_miss_without_touching_network(tmp_path: Path, clock: FakeClock) -> None:
+    online = build_client(FakeSession({("GET", URL): ok("cached")}), clock, tmp_path)
+    online.get(URL)
+    strict = FakeSession(strict=True)
+    offline = HttpClient(cache_dir=tmp_path, session_factory=lambda: strict, clock=clock.monotonic, sleep=clock.sleep, offline=True)
+    assert offline.get(URL).text == "cached"
+    with pytest.raises(FetchError) as caught:
+        offline.get(f"{URL}/other")
+    assert caught.value.status is None and "offline" in caught.value.message
+    assert strict.calls == [] and clock.sleeps == []

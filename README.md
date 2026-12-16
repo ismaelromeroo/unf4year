@@ -34,6 +34,24 @@ cd scrapers && python -m venv .venv && . .venv/bin/activate   # Windows: .venv\S
 pip install -e ".[dev]" && pytest
 ```
 
+## Building the dataset
+```bash
+cd scrapers && python -m unf_scrapers.build_dataset
+```
+Runs the catalog, Banner, prerequisite, program and RateMyProfessors steps in memory, validates the result against the data contract, then writes `courses.json`, `offerings.json`, `prereqs.json`, `programs.json`, `professors.json` and `meta.json` to `web/public/data/` and prints a summary. It takes a while on a cold cache (RMP is paced at one request per 2 seconds); responses are cached in `scrapers/.cache`.
+
+| Flag | Meaning |
+| --- | --- |
+| `--out DIR` | Output directory (default `web/public/data`; the `sample` folder is refused) |
+| `--catalog-year YYYY-YYYY` | Catalog year (default `2026-2027`) |
+| `--terms N` | Number of recent Banner terms (default 12) |
+| `--skip-rmp` | Keep the existing `professors.json` and make no RMP requests |
+| `--offline` | Use only cached responses; a cache miss is a fatal error |
+| `--cache-dir DIR` | Response cache (default `scrapers/.cache`) |
+| `--force` | Write even when a count fell below 80% of the previous `meta.json` |
+
+Exit codes: `0` written; `1` fatal stage error, contract violation or sharp shrink (nothing written); `2` usage error; `3` written, but some program pages or RMP lookups failed (listed in the summary and `meta.json`). Check an existing directory with `python -m unf_scrapers.dataset_contract --dir DIR [--sample]`.
+
 ## Contributing
 Work is tracked in [GitHub issues](https://github.com/ismaelromeroo/unf4year/issues). Use one branch per issue (`issue-<n>-<slug>`) and open one PR per issue. Issues labelled `ui-owner` are built by the repo owner.
 

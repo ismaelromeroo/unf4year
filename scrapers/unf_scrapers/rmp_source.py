@@ -411,7 +411,7 @@ def _read_json(path: Path) -> Any:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def _print_summary(result: MatchResult, total: int) -> None:
+def print_match_summary(result: MatchResult, total: int) -> None:
     """Print match counts, the match rate and each ambiguous name with its candidates."""
     print(
         f"{total} instructors: {len(result.matched)} matched, {len(result.unmatched)} unmatched, "
@@ -456,13 +456,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 1
         result = match_professors(client, school_id, names, departments_by_instructor(offerings, courses))
     if not result.matched:
-        _print_summary(result, len(names))
+        print_match_summary(result, len(names))
         print("Nothing matched; professors.json left untouched")
         return PARTIAL_FAILURE_EXIT_CODE if result.failed else 1
     write_json(args.out, {name: result.matched[name].to_json() for name in sorted(result.matched)})
     if args.report:
         write_json(args.report, match_report(result))
-    _print_summary(result, len(names))
+    print_match_summary(result, len(names))
     return PARTIAL_FAILURE_EXIT_CODE if result.failed else 0
 
 
