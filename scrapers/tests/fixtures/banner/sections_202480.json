@@ -1,0 +1,81 @@
+{
+  "success": true,
+  "totalCount": 4,
+  "data": [
+    {
+      "id": 10001,
+      "term": "202480",
+      "courseReferenceNumber": "10001",
+      "subject": "MAA",
+      "courseNumber": "4211",
+      "subjectCourse": "MAA4211",
+      "enrollment": 20,
+      "maximumEnrollment": 30,
+      "seatsAvailable": 10,
+      "instructionalMethod": "FTF",
+      "instructionalMethodDescription": "Face to Face",
+      "faculty": [
+        {
+          "displayName": "Example, Ada L.",
+          "primaryIndicator": true
+        }
+      ]
+    },
+    {
+      "id": 10002,
+      "term": "202480",
+      "courseReferenceNumber": "10002",
+      "subject": "MAC",
+      "courseNumber": "2311",
+      "subjectCourse": "MAC2311",
+      "enrollment": 28,
+      "maximumEnrollment": 30,
+      "seatsAvailable": 2,
+      "instructionalMethod": "FTF",
+      "instructionalMethodDescription": "Face to Face",
+      "faculty": [
+        {
+          "displayName": "Sample, Grace B.",
+          "primaryIndicator": true
+        },
+        {
+          "displayName": "Burns, Samantha Sam) ",
+          "primaryIndicator": false
+        }
+      ]
+    },
+    {
+      "id": 10003,
+      "term": "202480",
+      "courseReferenceNumber": "10003",
+      "subject": "CHM",
+      "courseNumber": "2045L",
+      "subjectCourse": "CHM2045L",
+      "enrollment": 15,
+      "maximumEnrollment": 15,
+      "seatsAvailable": 0,
+      "instructionalMethod": "FTF",
+      "instructionalMethodDescription": "Face to Face",
+      "faculty": []
+    },
+    {
+      "id": 10004,
+      "term": "202480",
+      "courseReferenceNumber": "10004",
+      "subject": "MAC",
+      "courseNumber": "2311",
+      "subjectCourse": "MAC2311",
+      "enrollment": 25,
+      "maximumEnrollment": 30,
+      "seatsAvailable": 5,
+      "instructionalMethod": "FTF",
+      "instructionalMethodDescription": "Face to Face",
+      "faculty": [
+        {
+          "displayName": "Unlisted, Ned Q. (",
+          "primaryIndicator": true
+        }
+      ]
+    }
+  ]
+}
