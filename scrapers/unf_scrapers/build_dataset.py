@@ -8,7 +8,6 @@ network) to control refreshes.
 
 import argparse
 import json
-import re
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
@@ -18,10 +17,10 @@ from typing import Any
 
 from unf_scrapers import dataset_contract
 from unf_scrapers.banner_source import Term
-from unf_scrapers.catalog_source import CATALOG_YEAR, fetch_raw_courses, map_courses
+from unf_scrapers.catalog_source import CATALOG_YEAR, fetch_raw_courses, is_catalog_year, map_courses
 from unf_scrapers.degree_requirements import ProgramsResult, fetch_programs
 from unf_scrapers.http_client import DEFAULT_CACHE_DIR, HttpClient
-from unf_scrapers.json_output import DATA_DIR, write_json_files
+from unf_scrapers.json_output import DATA_DIR, PARTIAL_FAILURE_EXIT_CODE, write_json_files
 from unf_scrapers.offering_history import DEFAULT_TERM_COUNT, fetch_offerings
 from unf_scrapers.prereq_parser import build_prereqs, parse_report
 from unf_scrapers.rmp_source import (
@@ -36,11 +35,9 @@ from unf_scrapers.rmp_source import (
     print_match_summary,
 )
 
-PARTIAL_FAILURE_EXIT_CODE = 3
 MIN_KEEP_RATIO = 0.8
 MAX_LISTED_NAMES = 30
 MAX_LISTED_ERRORS = 20
-CATALOG_YEAR_RE = re.compile(r"^(\d{4})-(\d{4})$")
 
 
 class BuildError(Exception):
@@ -83,8 +80,7 @@ class BuildResult:
 
 def catalog_year_arg(text: str) -> str:
     """Argparse type: ``YYYY-YYYY`` where the second year is the first plus one."""
-    match = CATALOG_YEAR_RE.match(text)
-    if match is None or int(match.group(2)) != int(match.group(1)) + 1:
+    if not is_catalog_year(text):
         raise argparse.ArgumentTypeError("must look like 2026-2027")
     return text
 
@@ -123,10 +119,10 @@ def utc_now() -> str:
 
 @contextmanager
 def stage_errors(stage: str) -> Iterator[None]:
-    """Turn fetch and parse failures inside the block into a ``BuildError`` for ``stage``."""
+    """Turn fetch, parse and file errors inside the block into a ``BuildError`` for ``stage``."""
     try:
         yield
-    except LOOKUP_ERRORS as error:
+    except (*LOOKUP_ERRORS, OSError) as error:
         raise BuildError(stage, str(error)) from error
 
 
@@ -134,7 +130,8 @@ def build_courses(client: HttpClient, catalog_year: str) -> tuple[dict[str, Any]
     """Fetch the catalog; return ``courses.json`` content and the number of skipped records."""
     with stage_errors("catalog"):
         raw_records = fetch_raw_courses(client, catalog_year)
-    courses = map_courses(raw_records)
+    with stage_errors("catalog"):
+        courses = map_courses(raw_records)
     if not courses:
         raise BuildError("catalog", "no valid courses")
     return {course.code: course.to_json() for course in courses}, len(raw_records) - len(courses)
@@ -166,19 +163,26 @@ def build_professors(
     return {name: result.matched[name].to_json() for name in sorted(result.matched)}, result
 
 
-def _read_json_or(path: Path, default: Any) -> Any:
-    """Load a JSON file, or return ``default`` when it is missing or unreadable."""
+def read_previous(path: Path, stage: str) -> Any | None:
+    """Load a JSON file from an earlier build; None when absent, ``BuildError`` when unreadable."""
+    if not path.exists():
+        return None
     try:
         return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return default
+    except (OSError, ValueError) as error:
+        raise BuildError(stage, f"cannot read existing {path.name}: {error}") from error
 
 
 def reuse_professors(out_dir: Path, names: Sequence[str]) -> tuple[dict[str, Any], dict[str, list[str]]]:
     """Keep ``out_dir``'s professors.json and recompute the unmatched/ambiguous report for ``names``."""
-    professors = _read_json_or(out_dir / "professors.json", {})
-    previous = _read_json_or(out_dir / "meta.json", {})
-    previous_ambiguous = previous.get("parseReport", {}).get("ambiguousProfessors", []) if isinstance(previous, dict) else []
+    professors = read_previous(out_dir / "professors.json", "professors")
+    previous = read_previous(out_dir / "meta.json", "professors")
+    report = previous.get("parseReport", {}) if isinstance(previous, dict) else {}
+    previous_ambiguous = report.get("ambiguousProfessors", []) if isinstance(report, dict) else None
+    if professors is None:
+        professors = {}
+    if not isinstance(professors, dict) or not isinstance(previous_ambiguous, list) or not (previous is None or isinstance(previous, dict)):
+        raise BuildError("professors", "existing professors.json or meta.json has an unexpected shape; delete it or run without --skip-rmp")
     ambiguous = (set(previous_ambiguous) & set(names)) - set(professors)
     unmatched = set(names) - set(professors) - ambiguous
     return professors, {"unmatchedProfessors": sorted(unmatched), "ambiguousProfessors": sorted(ambiguous)}
@@ -225,7 +229,8 @@ def build(options: BuildOptions) -> BuildResult:
     ):
         courses, skipped = build_courses(client, options.catalog_year)
         terms, offerings = build_offerings(client, options.term_count)
-        prereqs = build_prereqs({code: course["description"] for code, course in courses.items()}, None)
+        with stage_errors("prereqs"):
+            prereqs = build_prereqs({code: course["description"] for code, course in courses.items()}, None)
         if not prereqs:
             raise BuildError("prereqs", "no prerequisites found in the catalog descriptions")
         programs, programs_json = build_program_files(client)
@@ -241,15 +246,28 @@ def build(options: BuildOptions) -> BuildResult:
 
 
 def shrink_errors(previous_meta: Any, meta: Mapping[str, Any]) -> list[str]:
-    """Describe every count that fell below ``MIN_KEEP_RATIO`` of the previous build's count."""
+    """Describe every count that fell below ``MIN_KEEP_RATIO`` of the previous build's count.
+
+    A previous meta without usable counts is itself reported, since it cannot be compared.
+    """
+    if previous_meta is None:
+        return []
     previous_counts = previous_meta.get("counts") if isinstance(previous_meta, dict) else None
     if not isinstance(previous_counts, dict):
-        return []
+        return ["existing meta.json has no usable counts to compare against"]
     return [
         f"{name} shrank from {before} to {meta['counts'][name]}"
         for name, before in previous_counts.items()
         if name in meta["counts"] and isinstance(before, int) and meta["counts"][name] < MIN_KEEP_RATIO * before
     ]
+
+
+def partial_failures(result: BuildResult) -> list[str]:
+    """Describe each failed program page and RMP lookup."""
+    failures = [f"program {failure.url}: {failure.reason}" for failure in result.programs.failed]
+    if result.match is not None:
+        failures += [f"RMP lookup failed for {name}" for name in result.match.failed]
+    return failures
 
 
 def _print_names(label: str, names: Sequence[str]) -> None:
@@ -267,7 +285,8 @@ def print_summary(result: BuildResult, warnings: Sequence[str], out_dir: Path) -
     report = meta["parseReport"]
     terms = meta["termsCovered"]
     print(f"Catalog {meta['catalogYear']}: {meta['counts']['courses']} courses ({result.skipped_courses} skipped)")
-    print(f"Offerings: {meta['counts']['offerings']} courses over {len(terms)} terms ({terms[0]} to {terms[-1]})")
+    span = f" ({terms[0]} to {terms[-1]})" if terms else ""
+    print(f"Offerings: {meta['counts']['offerings']} courses over {len(terms)} terms{span}")
     print(
         f"Prereqs: {meta['counts']['prereqs']} trees, {report['prereqsParsed']} fully parsed "
         f"({report['prereqParseRate']:.1%}), {report['prereqsRaw']} with raw text"
@@ -277,6 +296,7 @@ def print_summary(result: BuildResult, warnings: Sequence[str], out_dir: Path) -
         print(f"FAILED {failure.url}: {failure.reason}")
     if result.match is None:
         print(f"RMP skipped: kept {meta['counts']['professors']} existing professors")
+        _print_names("Ambiguous professors", report["ambiguousProfessors"])
     else:
         print_match_summary(result.match, len(instructor_names(result.files["offerings"])))
     _print_names("Unmatched professors", report["unmatchedProfessors"])
@@ -291,6 +311,16 @@ def _refuse(reason: str) -> int:
     return 1
 
 
+def _blockers(options: BuildOptions, result: BuildResult) -> list[str]:
+    """Reasons not to replace an existing dataset: sharp shrinkage, an unreadable meta.json or partial failures."""
+    try:
+        problems = shrink_errors(read_previous(options.out_dir / "meta.json", "meta"), result.files["meta"])
+    except BuildError as error:
+        problems = [error.message]
+    has_previous = any((options.out_dir / f"{name}.json").exists() for name in dataset_contract.DATASET_FILES)
+    return problems + (partial_failures(result) if has_previous else [])
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Build, validate and write the dataset; see the module docstring for exit codes."""
     options = parse_args(argv)
@@ -303,11 +333,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     if errors:
         print("\n".join(errors[:MAX_LISTED_ERRORS]))
         return _refuse(f"{len(errors)} contract violations")
-    shrunk = shrink_errors(_read_json_or(options.out_dir / "meta.json", {}), result.files["meta"])
-    if shrunk and not options.force:
-        print("\n".join(shrunk))
-        return _refuse("counts dropped sharply; rerun with --force if that is expected")
-    write_json_files(options.out_dir, {f"{name}.json": data for name, data in result.files.items()})
+    blockers = _blockers(options, result)
+    if blockers and not options.force:
+        print("\n".join(blockers))
+        return _refuse("the new build looks worse than the existing dataset; fix the cause or rerun with --force")
+    try:
+        write_json_files(options.out_dir, {f"{name}.json": data for name, data in result.files.items()})
+    except OSError as error:
+        print(f"Build failed at write: {error}; temp files removed, files not yet renamed are unchanged")
+        return 1
     print_summary(result, dataset_contract.dataset_warnings(result.files), options.out_dir)
     return PARTIAL_FAILURE_EXIT_CODE if result.partial else 0
 

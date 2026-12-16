@@ -7,6 +7,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+PARTIAL_FAILURE_EXIT_CODE = 3
 DATA_DIR = Path(__file__).resolve().parents[2] / "web" / "public" / "data"
 
 

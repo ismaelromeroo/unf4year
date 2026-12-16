@@ -2,7 +2,6 @@
 
 import argparse
 import json
-import re
 from collections.abc import Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
@@ -10,6 +9,7 @@ from typing import Any
 
 from unf_scrapers import course_code
 from unf_scrapers.banner_source import TERM_CODE_RE
+from unf_scrapers.catalog_source import is_catalog_year
 from unf_scrapers.json_output import DATA_DIR
 from unf_scrapers.offering_history import season_of
 from unf_scrapers.prereq_parser import parse_report
@@ -19,7 +19,6 @@ DATASET_FILES = ("courses", "offerings", "prereqs", "programs", "professors", "m
 LEVELS = ("undergraduate", "graduate")
 PROGRAM_TYPES = ("major", "minor")
 SEASON_NAMES = ("fall", "spring", "summer")
-CATALOG_YEAR_RE = re.compile(r"^(\d{4})-(\d{4})$")
 COUNTED_FILES = DATASET_FILES[:-1]
 PROFESSOR_NUMBERS = ("avgRating", "avgDifficulty", "wouldTakeAgainPercent")
 PROFESSOR_TEXT = ("rmpId", "firstName", "lastName", "department")
@@ -260,12 +259,6 @@ def _iso_timestamp(value: Any) -> bool:
     return True
 
 
-def _catalog_year(value: Any) -> bool:
-    """True for ``YYYY-YYYY`` where the second year follows the first."""
-    match = CATALOG_YEAR_RE.match(value) if isinstance(value, str) else None
-    return match is not None and int(match.group(2)) == int(match.group(1)) + 1
-
-
 def _meta_shape_errors(meta: Any, sample: bool) -> list[str]:
     """Errors for the scalar fields of ``meta.json``."""
     if not isinstance(meta, dict):
@@ -277,7 +270,7 @@ def _meta_shape_errors(meta: Any, sample: bool) -> list[str]:
         errors.append(f"meta: sample must be {str(sample).lower()}")
     if not _iso_timestamp(meta.get("builtAt")):
         errors.append("meta: builtAt must be an ISO 8601 timestamp")
-    if not _catalog_year(meta.get("catalogYear")):
+    if not is_catalog_year(meta.get("catalogYear")):
         errors.append("meta: catalogYear must look like 2026-2027")
     terms = meta.get("termsCovered")
     if not isinstance(terms, list) or not all(isinstance(term, str) and TERM_CODE_RE.match(term) for term in terms) or terms != sorted(set(terms)):

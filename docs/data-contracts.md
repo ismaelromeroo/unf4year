@@ -117,7 +117,7 @@ Producer: `python -m unf_scrapers.build_dataset` (see the README for flags and e
 | `counts` | object | Entry counts of the five other files |
 | `parseReport` | object | `prereqsParsed`, `prereqsRaw`, `prereqParseRate`, `unmatchedProfessors`, `ambiguousProfessors`, `failedPrograms: {url, reason}[]` |
 
-The build writes the files one by one with `meta.json` last, so a finished `meta.json` means the run completed. The final renames are not atomic as a group: a crash mid-way can leave a mix of new and old files, and the next run fixes it. The build refuses to write when a count falls below 80% of the previous `meta.json` unless `--force` is given.
+The build writes the files one by one with `meta.json` last, so a finished `meta.json` means the run completed. The final renames are not atomic as a group: a crash mid-way can leave a mix of new and old files, and the next run fixes it. The validator also requires integer `credits`, `select.count` between 1 and the number of courses, string `minGrade`, and `instructorsByTerm` keys that are in `terms`. The build refuses to write when a count falls below 80% of the previous `meta.json` unless `--force` is given, and likewise when some program pages or RMP lookups failed and a previous dataset exists.
 
 Parse report definitions: `prereqsRaw` is the number of prereq trees containing at least one `{raw}` node; `prereqsParsed` is the number of trees with none; `prereqParseRate` is `prereqsParsed` divided by the total number of trees.
 

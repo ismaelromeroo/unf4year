@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from unf_scrapers.http_client import FetchError, HttpClient, HttpResponse
-from unf_scrapers.json_output import DATA_DIR, write_json
+from unf_scrapers.json_output import DATA_DIR, PARTIAL_FAILURE_EXIT_CODE, write_json
 
 GRAPHQL_URL = "https://www.ratemyprofessors.com/graphql"
 SCHOOL_NAME = "University of North Florida"
@@ -31,7 +31,6 @@ SCHOOL_STATE = "FL"
 AUTH_HEADERS = {"Authorization": "Basic dGVzdDp0ZXN0"}
 PAGE_SIZE = 20
 RMP_MIN_INTERVAL = 2.0
-PARTIAL_FAILURE_EXIT_CODE = 3
 MAX_PAGES = 50
 # Words too common across departments to show that two department names are the same field.
 DEPARTMENT_STOPWORDS = frozenset(

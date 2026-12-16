@@ -79,6 +79,48 @@ def term_outside_meta(files: dict[str, Any]) -> None:
     files["meta"]["termsCovered"] = files["meta"]["termsCovered"][:1]
 
 
+EXPECTED_MESSAGE = {
+    'course key not canonical': 'not a canonical course code',
+    'course empty title': 'title must be',
+    'course fractional credits': 'credits must be',
+    'course negative credits': 'credits must be',
+    'course creditsMax not above credits': 'creditsMax must be',
+    'course bad level': 'level must be',
+    'course attributes not strings': 'attributes must be',
+    'course code mismatch': 'must agree',
+    'offering terms descending': 'ascending',
+    'offering invalid term': 'valid term codes',
+    'offering term outside meta': 'outside meta.termsCovered',
+    'offering wrong seasons': 'seasons must equal',
+    'offering instructors for unknown term': 'instructorsByTerm',
+    'offering fill rate above 1': 'avgFillRate',
+    'prereq empty and': 'non-empty list',
+    'prereq two kinds': 'exactly one',
+    'prereq non-canonical course': 'canonical course code',
+    'prereq bad minGrade': 'minGrade must be a string',
+    'prereq coreq false': 'coreq must be true',
+    'prereq raw not string': 'raw must be a string',
+    'program duplicate id': 'duplicate id',
+    'program bad type': 'type must be',
+    'program notes not strings': 'notes must be',
+    'program fractional section credits': 'credits must be an integer or null',
+    'select count zero': 'count must be between',
+    'select count too large': 'count must be between',
+    'select empty label': 'label must be',
+    'select non-canonical course': 'canonical course codes',
+    'professor id not int': 'legacyId',
+    'professor too many decimals': 'at most 1 decimal',
+    'professor unrated with rating': 'null when numRatings is 0',
+    'meta schema version': 'schemaVersion',
+    'meta sample flag': 'sample must be',
+    'meta bad builtAt': 'builtAt',
+    'meta bad catalog year': 'catalogYear',
+    'meta counts wrong': 'counts',
+    'meta parse report drift': 'parseReport fields',
+    'meta instructor unaccounted': 'every instructor',
+    'meta professor also unmatched': 'must not also be unmatched',
+    'meta professor missing from files': 'every instructor'}
+
 NEGATIVE_CASES: list[tuple[str, Mutation]] = [
     ("course key not canonical", rename_first_course),
     ("course empty title", set_key("course", "title", "")),
@@ -133,10 +175,11 @@ def test_sample_flag_must_match() -> None:
 
 
 @pytest.mark.parametrize("mutate", [case[1] for case in NEGATIVE_CASES], ids=[case[0] for case in NEGATIVE_CASES])
-def test_each_rule_is_enforced(mutate: Mutation) -> None:
+def test_each_rule_is_enforced(mutate: Mutation, request: pytest.FixtureRequest) -> None:
     files = sample_files()
     mutate(files)
-    assert validate_dataset(files, sample=True)
+    expected = EXPECTED_MESSAGE[request.node.callspec.id]
+    assert any(expected in error for error in validate_dataset(files, sample=True))
 
 
 def test_missing_file_is_reported() -> None:

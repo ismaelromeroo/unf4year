@@ -286,3 +286,16 @@ def test_offline_serves_cache_hit_and_refuses_miss_without_touching_network(tmp_
         offline.get(f"{URL}/other")
     assert caught.value.status is None and "offline" in caught.value.message
     assert strict.calls == [] and clock.sleeps == []
+
+
+def test_offline_keeps_cache_entry_that_fails_validation(tmp_path: Path, clock: FakeClock) -> None:
+    build_client(FakeSession({("GET", URL): ok("stale")}), clock, tmp_path).get(URL)
+    strict = FakeSession(strict=True)
+    offline = HttpClient(cache_dir=tmp_path, session_factory=lambda: strict, clock=clock.monotonic, sleep=clock.sleep, offline=True)
+
+    def reject(response: HttpResponse) -> None:
+        raise ValueError("rejected")
+
+    with pytest.raises(FetchError):
+        offline.get(URL, validate=reject)
+    assert offline.get(URL).text == "stale"

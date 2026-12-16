@@ -227,7 +227,8 @@ class HttpClient:
             cached = HttpResponse(url, entry["status"], entry["text"], from_cache=True)
             if self._is_valid(cached, validate):
                 return cached
-            self._cache.discard(key)
+            if not self._offline:
+                self._cache.discard(key)
         if self._offline:
             raise FetchError(url, None, "not in cache (offline)")
         if before_miss is not None:

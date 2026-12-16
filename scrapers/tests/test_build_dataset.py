@@ -198,7 +198,8 @@ def test_shrink_guard_blocks_unless_forced(tmp_path: Path, monkeypatch: pytest.M
 
 def test_shrink_errors_tolerates_odd_previous_meta() -> None:
     meta = {"counts": {"courses": 8}}
-    assert shrink_errors(None, meta) == [] and shrink_errors({"counts": 5}, meta) == []
+    assert shrink_errors(None, meta) == []
+    assert len(shrink_errors({"counts": 5}, meta)) == 1 and len(shrink_errors([], meta)) == 1
     assert shrink_errors({"counts": {"courses": 10}}, meta) == []
     assert len(shrink_errors({"counts": {"courses": 11}}, meta)) == 1
 
@@ -233,3 +234,84 @@ def test_bad_arguments_exit_2(args: list[str]) -> None:
     with pytest.raises(SystemExit) as stop:
         main(args)
     assert stop.value.code == 2
+
+
+def test_partial_failure_does_not_replace_existing_dataset(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    assert run(monkeypatch, tmp_path) == 0
+    good = snapshot(tmp_path / "out")
+    script = {**happy_script(), ("GET", MINOR_URL): [make_response(404)]}
+    use_world(monkeypatch, World(script))
+    args = ["--out", str(tmp_path / "out"), "--cache-dir", str(tmp_path / "cache2")]
+    assert main(args) == 1
+    assert snapshot(tmp_path / "out") == good
+    assert f"program {MINOR_URL}: HTTP 404" in capsys.readouterr().out
+    assert main([*args, "--force"]) == 3
+    assert read_out(tmp_path, "meta")["counts"]["programs"] == 1
+
+
+def test_failed_rmp_lookup_does_not_replace_existing_dataset(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    assert run(monkeypatch, tmp_path) == 0
+    good = snapshot(tmp_path / "out")
+    use_world(monkeypatch, World(rmp=RmpFake(failing_last_names=frozenset({"sample"}))))
+    assert main(["--out", str(tmp_path / "out"), "--cache-dir", str(tmp_path / "cache2")]) == 1
+    assert snapshot(tmp_path / "out") == good
+    assert "RMP lookup failed for Sample, Grace B." in capsys.readouterr().out
+
+
+def test_skip_rmp_rejects_corrupt_professors_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    assert run(monkeypatch, tmp_path) == 0
+    (tmp_path / "out" / "professors.json").write_text("[1, 2", encoding="utf-8")
+    assert run(monkeypatch, tmp_path, None, "--skip-rmp") == 1
+    assert "Build failed at professors: cannot read existing professors.json" in capsys.readouterr().out
+    (tmp_path / "out" / "professors.json").write_text("[]", encoding="utf-8")
+    assert run(monkeypatch, tmp_path, None, "--skip-rmp") == 1
+    assert "unexpected shape" in capsys.readouterr().out
+
+
+def test_skip_rmp_rejects_malformed_parse_report(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    assert run(monkeypatch, tmp_path) == 0
+    (tmp_path / "out" / "meta.json").write_text(json.dumps({"counts": {}, "parseReport": []}), encoding="utf-8")
+    assert run(monkeypatch, tmp_path, None, "--skip-rmp") == 1
+    assert "unexpected shape" in capsys.readouterr().out
+
+
+def test_skip_rmp_summary_lists_ambiguous_names(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    assert run(monkeypatch, tmp_path) == 0
+    capsys.readouterr()
+    assert run(monkeypatch, tmp_path, None, "--skip-rmp") == 0
+    assert "Ambiguous professors: Placeholder, Alan T." in capsys.readouterr().out
+
+
+def test_corrupt_previous_meta_blocks_write_unless_forced(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    (tmp_path / "out").mkdir()
+    (tmp_path / "out" / "meta.json").write_text("{broken", encoding="utf-8")
+    assert run(monkeypatch, tmp_path) == 1
+    assert snapshot(tmp_path / "out") == {"meta.json": b"{broken"}
+    assert run(monkeypatch, tmp_path, None, "--force") == 0
+
+
+def test_write_failure_is_reported_cleanly(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    def disk_full(directory: Path, files: dict) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(build_dataset, "write_json_files", disk_full)
+    assert run(monkeypatch, tmp_path) == 1
+    assert "Build failed at write: disk full" in capsys.readouterr().out
+
+
+def test_prereq_stage_os_error_becomes_build_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    def unreadable(descriptions: dict, banner: None) -> None:
+        raise OSError("boom")
+
+    monkeypatch.setattr(build_dataset, "build_prereqs", unreadable)
+    assert run(monkeypatch, tmp_path) == 1
+    assert "Build failed at prereqs: boom; nothing written" in capsys.readouterr().out
+
+
+def test_summary_survives_empty_terms(capsys: pytest.CaptureFixture[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    assert run(monkeypatch, tmp_path) == 0
+    files = load_dataset_dir(tmp_path / "out")
+    files["meta"]["termsCovered"] = []
+    result = build_dataset.BuildResult(files, 0, build_dataset.ProgramsResult((), (), 0), None)
+    build_dataset.print_summary(result, [], tmp_path)
+    assert "over 0 terms" in capsys.readouterr().out

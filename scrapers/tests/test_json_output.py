@@ -8,9 +8,18 @@ from unf_scrapers import json_output
 from unf_scrapers.json_output import write_json_files
 
 
-def test_write_json_files_writes_in_order(tmp_path: Path) -> None:
+def test_write_json_files_writes_in_order(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    renamed: list[str] = []
+    real_replace = os.replace
+
+    def spy(source: Path, target: Path) -> None:
+        renamed.append(Path(target).name)
+        real_replace(source, target)
+
+    monkeypatch.setattr(json_output.os, "replace", spy)
     written = write_json_files(tmp_path / "data", {"a.json": {"x": 1}, "meta.json": [2]})
     assert [path.name for path in written] == ["a.json", "meta.json"]
+    assert renamed == ["a.json", "meta.json"]
     assert json.loads((tmp_path / "data" / "meta.json").read_text(encoding="utf-8")) == [2]
     assert sorted(path.name for path in (tmp_path / "data").iterdir()) == ["a.json", "meta.json"]
 

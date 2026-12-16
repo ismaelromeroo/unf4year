@@ -22,6 +22,7 @@ LEVELS = {"UG": "undergraduate", "GR": "graduate"}
 
 CREDITS_RE = re.compile(r"^\s*(?:v\.\s*)?(\d+)\s*(?:-\s*(\d+))?\s*$")
 ATTRIBUTE_PREFIX_RE = re.compile(r"^((?:\([A-Z]{1,3}\)\s*)+)(?:[-–:]\s*)?")
+CATALOG_YEAR_RE = re.compile(r"^(\d{4})-(\d{4})$")
 ATTRIBUTE_RE = re.compile(r"\(([A-Z]{1,3})\)")
 
 logger = logging.getLogger(__name__)
@@ -62,6 +63,12 @@ class Course:
             attributes=list(self.attributes),
         )
         return data
+
+
+def is_catalog_year(text: Any) -> bool:
+    """True for ``YYYY-YYYY`` where the second year is the first plus one."""
+    match = CATALOG_YEAR_RE.match(text) if isinstance(text, str) else None
+    return match is not None and int(match.group(2)) == int(match.group(1)) + 1
 
 
 def parse_credits(text: str) -> tuple[int, int | None]:
