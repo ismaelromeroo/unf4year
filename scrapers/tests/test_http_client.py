@@ -1,0 +1,174 @@
+from pathlib import Path
+
+import pytest
+import requests
+
+from tests.conftest import FakeClock, FakeSession, make_response
+from unf_scrapers.http_client import FetchError, HttpClient
+
+URL = "https://example.test/data"
+
+
+def build_client(
+    session: FakeSession | list[FakeSession],
+    clock: FakeClock,
+    cache_dir: Path | None = None,
+    **kwargs: float,
+) -> HttpClient:
+    sessions = iter(session if isinstance(session, list) else [session])
+    reuse = None if isinstance(session, list) else session
+    return HttpClient(
+        cache_dir=cache_dir,
+        session_factory=lambda: reuse if reuse is not None else next(sessions),
+        clock=clock.monotonic,
+        sleep=clock.sleep,
+        **kwargs,
+    )
+
+
+def ok(text: str = "body") -> list:
+    return [make_response(200, text)]
+
+
+def test_second_get_uses_cache(tmp_path: Path, clock: FakeClock) -> None:
+    session = FakeSession({("GET", URL): ok('{"a": 1}')})
+    client = build_client(session, clock, tmp_path)
+    first = client.get(URL)
+    second = client.get(URL)
+    assert not first.from_cache and second.from_cache
+    assert second.json() == {"a": 1}
+    assert len(session.calls) == 1
+
+
+def test_new_client_reads_cache_offline(tmp_path: Path, clock: FakeClock) -> None:
+    build_client(FakeSession({("GET", URL): ok()}), clock, tmp_path).get(URL)
+    offline = build_client(FakeSession(strict=True), clock, tmp_path)
+    assert offline.get(URL).text == "body"
+
+
+def test_get_and_post_keys_differ(tmp_path: Path, clock: FakeClock) -> None:
+    session = FakeSession({("GET", URL): ok("get"), ("POST", URL): ok("post")})
+    client = build_client(session, clock, tmp_path, min_interval=0)
+    assert client.get(URL).text == "get"
+    assert client.post(URL).text == "post"
+    assert client.get(URL).text == "get"
+
+
+def test_param_order_irrelevant(tmp_path: Path, clock: FakeClock) -> None:
+    session = FakeSession({("GET", URL): ok()})
+    client = build_client(session, clock, tmp_path)
+    client.get(URL, params={"a": "1", "b": "2"})
+    assert client.get(URL, params={"b": "2", "a": "1"}).from_cache
+    assert not client.get(URL, params={"a": "1", "b": "3"}).from_cache
+
+
+def test_different_post_bodies_differ(tmp_path: Path, clock: FakeClock) -> None:
+    session = FakeSession({("POST", URL): ok()})
+    client = build_client(session, clock, tmp_path, min_interval=0)
+    client.post(URL, data={"x": "1"})
+    assert client.post(URL, data={"x": "1"}).from_cache
+    assert not client.post(URL, data={"x": "2"}).from_cache
+
+
+def test_rate_limit_between_network_requests_only(tmp_path: Path, clock: FakeClock) -> None:
+    session = FakeSession({("GET", URL): ok()})
+    client = build_client(session, clock, tmp_path)
+    client.get(URL, params={"n": "1"})
+    client.get(URL, params={"n": "1"})
+    assert clock.sleeps == []
+    client.get(URL, params={"n": "2"})
+    assert clock.sleeps == [pytest.approx(1.0)]
+
+
+def test_retries_with_exponential_backoff(clock: FakeClock) -> None:
+    session = FakeSession({("GET", URL): [make_response(503), make_response(503), make_response(200, "ok")]})
+    client = build_client(session, clock, min_interval=0)
+    assert client.get(URL).text == "ok"
+    assert clock.sleeps == [1.0, 2.0]
+
+
+def test_repeated_failure_raises_fetch_error(clock: FakeClock) -> None:
+    session = FakeSession({("GET", URL): [make_response(503)]})
+    client = build_client(session, clock, min_interval=0)
+    with pytest.raises(FetchError) as error:
+        client.get(URL)
+    assert error.value.status == 503
+    assert len(session.calls) == 4
+
+
+def test_404_not_retried_or_cached(tmp_path: Path, clock: FakeClock) -> None:
+    session = FakeSession({("GET", URL): [make_response(404)]})
+    client = build_client(session, clock, tmp_path)
+    for _ in range(2):
+        with pytest.raises(FetchError) as error:
+            client.get(URL)
+        assert error.value.status == 404
+    assert len(session.calls) == 2
+    assert list(tmp_path.glob("*.json")) == []
+
+
+def test_connection_error_is_retried(clock: FakeClock) -> None:
+    session = FakeSession({("GET", URL): [requests.ConnectionError("boom"), make_response(200, "ok")]})
+    client = build_client(session, clock, min_interval=0)
+    assert client.get(URL).text == "ok"
+    assert clock.sleeps == [1.0]
+
+
+def test_connection_error_exhausted_has_no_status(clock: FakeClock) -> None:
+    session = FakeSession({("GET", URL): [requests.Timeout("slow")]})
+    client = build_client(session, clock, min_interval=0, max_retries=1)
+    with pytest.raises(FetchError) as error:
+        client.get(URL)
+    assert error.value.status is None
+
+
+def test_retry_after_is_honored(clock: FakeClock) -> None:
+    session = FakeSession({("GET", URL): [make_response(429, headers={"Retry-After": "7"}), make_response(200)]})
+    client = build_client(session, clock, min_interval=0)
+    client.get(URL)
+    assert clock.sleeps == [7.0]
+
+
+def test_sessions_are_fresh_and_setup_runs_once_on_first_miss(tmp_path: Path, clock: FakeClock) -> None:
+    first = FakeSession({("GET", URL): ok(), ("GET", "https://example.test/login"): ok()})
+    second = FakeSession({("GET", URL): ok()})
+    client = build_client([first, second], clock, tmp_path, min_interval=0)
+    setups: list[int] = []
+
+    def setup(session) -> None:
+        setups.append(1)
+        session.get("https://example.test/login")
+
+    with client.session(setup) as session:
+        assert setups == []
+        session.get(URL, params={"n": "1"})
+        session.get(URL, params={"n": "2"})
+    assert setups == [1]
+    assert [call["url"] for call in first.calls] == ["https://example.test/login", URL, URL]
+    assert second.calls == []
+
+
+def test_setup_skipped_when_everything_cached(tmp_path: Path, clock: FakeClock) -> None:
+    build_client(FakeSession({("GET", URL): ok()}), clock, tmp_path).get(URL)
+    setups: list[int] = []
+    with build_client(FakeSession(strict=True), clock, tmp_path).session(lambda s: setups.append(1)) as session:
+        assert session.get(URL).from_cache
+    assert setups == []
+
+
+def test_session_has_own_cookie_jar_and_closes(clock: FakeClock) -> None:
+    shared, own = FakeSession({("GET", URL): ok()}), FakeSession({("GET", URL): ok()})
+    client = build_client([shared, own], clock, min_interval=0)
+    client.get(URL)
+    with client.session() as session:
+        session.get(URL)
+    assert len(shared.calls) == 1 and len(own.calls) == 1
+
+
+def test_cache_disabled_writes_nothing(tmp_path: Path, clock: FakeClock) -> None:
+    session = FakeSession({("GET", URL): ok()})
+    client = build_client(session, clock, None, min_interval=0)
+    client.get(URL)
+    client.get(URL)
+    assert len(session.calls) == 2
+    assert list(tmp_path.iterdir()) == []
