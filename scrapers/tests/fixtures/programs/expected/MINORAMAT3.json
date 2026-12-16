@@ -1,0 +1,63 @@
+{
+  "id": "MINORAMAT3",
+  "name": "Mathematics, Minor",
+  "type": "minor",
+  "url": "https://www.unf.edu/catalog/programs/ug/coas/MINORAMAT3.html",
+  "notes": [
+    "Minor: Mathematics: A grade of C or better is required for all minor courses and prerequisites.",
+    "Minor: Mathematics: Choose one from the following two options (7-8 credits) B.A. and B.S. Statistics Majors are required to take Option A. Statistics Majors may use at most one course with prefix STA for this minor.",
+    "Minor: Mathematics: OPTION A: MAC2313 (GM) Calculus III (4 Credits) Select one course from: MAP2302 (GM) Ordinary Differ Equations (3 Credits) MAS3105 (GM) Linear Algebra (4 Credits) OPTION B: MAS3105 (GM) Linear Algebra (4 Credits) Select one course from: MAD 3107 Discrete Mathematics (3 credits) COT 3100 Computational Structures (3 credits) Students using COT 3100 for this requirement may not use MAD 3107 as one of their minor electives."
+  ],
+  "sections": [
+    {
+      "name": "Minor: Mathematics",
+      "credits": 24,
+      "rules": [
+        {
+          "type": "all",
+          "courses": [
+            "MAC 2311",
+            "MAC 2312"
+          ]
+        },
+        {
+          "type": "select",
+          "count": 3,
+          "courses": [
+            "MAA 4211",
+            "MAA 4212",
+            "MAA 4402",
+            "MAC 2313",
+            "MAD 3107",
+            "MAD 4203",
+            "COT 4111",
+            "MAD 4301",
+            "COT 4560",
+            "MAD 4401",
+            "MAD 4505",
+            "COT 4461",
+            "MAP 2302",
+            "MAP 3170",
+            "MAP 4103",
+            "MAP 4231",
+            "MAP 4314",
+            "MAP 4341",
+            "MAS 3105",
+            "MAS 3203",
+            "MAS 4301",
+            "MAS 4302",
+            "MAS 4156",
+            "MHF 3202",
+            "MTG 3212",
+            "MTG 4302",
+            "STA 4321",
+            "STA 3032",
+            "STA 4322",
+            "STA 4672"
+          ],
+          "label": "SELECT 3 COURSES FROM THE FOLLOWING LIST (9-12 credts)"
+        }
+      ]
+    }
+  ]
+}

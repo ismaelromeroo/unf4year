@@ -1,0 +1,92 @@
+{
+  "id": "COAS-BSASTA",
+  "name": "Statistics, BS",
+  "type": "major",
+  "url": "https://www.unf.edu/catalog/programs/ug/coas/COAS-BSASTA.html",
+  "notes": [
+    "Prerequisites: All transfer courses require prior approval of department chairperson. A grade of C or better is required in all statistics prerequisites.",
+    "Prerequisites: SELECT 1 STATISTICS (STA) COURSE",
+    "Prerequisites: SCIENTIFIC COMPUTER PROGRAMMING COURSE Department recommends a computer programming language course (COP) in PASCAL, FORTRAN, C, C+, C++",
+    "Prerequisites: SELECT 2 LAB SCIENCE COURSES in BSC CHM PHY GLY Must be designed for science majors",
+    "Major Requirements: Grades of C or higher required in all major courses.",
+    "Major Electives: Grades of C or higher required in all major electives.",
+    "A minor is required. Bachelor of Science students majoring in mathematics or statistics must select a minor from among biology, physics, computer science, statistics (for mathematics majors only), chemistry, economics, business, or mathematics (for statistics majors only). Double majors are exempt from a minor",
+    "Free Electives: ELECTIVES 8 HRS (3000/4000 LEVEL)",
+    "Free Electives: This degree requires a minimum of 120 total hours with 48 upper (3000/4000) level hours. Free electives may be courses in any discipline (provided the required prerequisites are met) and they are the hours needed to satisfy the total hour requirement. These hours may vary (consult your advisor about free elective hours needed to graduate)."
+  ],
+  "sections": [
+    {
+      "name": "Prerequisites",
+      "credits": 26,
+      "rules": [
+        {
+          "type": "all",
+          "courses": [
+            "MAC 2311",
+            "MAC 2312",
+            "MAC 2313"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Major Requirements",
+      "credits": 19,
+      "rules": [
+        {
+          "type": "all",
+          "courses": [
+            "MAS 3105",
+            "STA 3163",
+            "STA 3164",
+            "STA 4321",
+            "STA 4322"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Major Electives",
+      "credits": 15,
+      "rules": [
+        {
+          "type": "select",
+          "count": 5,
+          "courses": [
+            "STA 4504",
+            "MAA 4211",
+            "MAA 4212",
+            "MAP 3170",
+            "MAP 4231",
+            "MHF 3202",
+            "STA 4202",
+            "STA 4222",
+            "STA 4664",
+            "STA 4502",
+            "STA 4672",
+            "STA 4853"
+          ],
+          "label": "SELECT 5 COURSES FROM THE FOLLOWING"
+        }
+      ]
+    },
+    {
+      "name": "Capstone Experience",
+      "credits": 3,
+      "rules": [
+        {
+          "type": "all",
+          "courses": [
+            "STA 4945",
+            "STA 4912"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Free Electives",
+      "credits": 8,
+      "rules": []
+    }
+  ]
+}
